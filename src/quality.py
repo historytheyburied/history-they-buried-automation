@@ -35,7 +35,7 @@ def script_gates(pkg, config, mock=False):
     if len(paras) != len(set(paras)):
         errors.append("repeated narration paragraphs detected")
     types = {s.get("visual_type", "") for s in scenes}
-    if len(types) < 4:
+    if len(types) < (4 if mock else 6):
         errors.append(f"visual variety too low: only {sorted(types)}")
     for i, s in enumerate(scenes):
         if not s.get("image_prompt") and s.get("visual_type") not in ("map", "timeline", "quote", "chapter"):

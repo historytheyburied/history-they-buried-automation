@@ -159,6 +159,64 @@ def normalize_scenes(pkg, log=print):
                                                  "ancient city ruins, dramatic light")
                 changes += 1
         log(f"[visuals] card cap: {len(card_idx)} cards -> {cap} kept, rest converted to visuals")
+    changes += ensure_variety(scenes, log)
+    return changes
+
+VARIETY_ORDER = ["portrait", "destruction", "map", "chapter", "timeline", "quote"]
+_TYPE_PROMPT = {
+    "portrait": ", dramatic historical portrait of a person of the era, face lit by firelight",
+    "destruction": ", burning ancient city, flames and smoke, dramatic destruction scene",
+    "map": ", unlabeled antique map artwork, no text, no letters, no place names",
+    "chapter": ", ancient stone doorway with torchlight, chapter opening scene",
+    "timeline": ", ancient ruins at dusk, long shadows, passage of time",
+    "quote": ", carved ancient stone inscription wall, dramatic side light",
+}
+
+def ensure_variety(scenes, log=print):
+    """Guarantee >=6 distinct visual types on real-length scripts by
+    deterministically remapping excess artefact/establishing scenes
+    (evenly spread, keeping >=3 of each) to the missing types.
+    Card types only added while under the card cap."""
+    if len(scenes) < 20:
+        return 0
+    types = {s.get("visual_type", "") for s in scenes}
+    missing = [t for t in VARIETY_ORDER if t not in types]
+    if len(types) >= 6 and not missing:
+        return 0
+    cap = max_cards(len(scenes))
+    cards = sum(1 for s in scenes if s.get("visual_type") in CARD_TYPES)
+    counts = {}
+    for s in scenes:
+        counts[s.get("visual_type", "")] = counts.get(s.get("visual_type", ""), 0) + 1
+    donors = [i for i, s in enumerate(scenes)
+              if s.get("visual_type") in ("artefact", "establishing")
+              and counts[s["visual_type"]] > 3]
+    # evenly spread donor picks
+    donors.sort(key=lambda i: (i % 5, i))
+    changes = 0
+    for vt in missing:
+        if len({s.get("visual_type", "") for s in scenes}) >= 6 and vt in ("quote",):
+            pass  # still add quote if a donor remains; harmless variety
+        if vt in CARD_TYPES and cards >= cap:
+            continue
+        picked = None
+        for i in list(donors):
+            if counts[scenes[i]["visual_type"]] > 3:
+                picked = i; break
+        if picked is None:
+            break
+        donors.remove(picked)
+        counts[scenes[picked]["visual_type"]] -= 1
+        scenes[picked]["visual_type"] = vt
+        counts[vt] = counts.get(vt, 0) + 1
+        if vt in CARD_TYPES:
+            cards += 1
+        base = scenes[picked].get("image_prompt") or scenes[picked].get("on_screen_text") or "ancient ruins"
+        scenes[picked]["image_prompt"] = base + _TYPE_PROMPT.get(vt, "")
+        if vt == "timeline" and not scenes[picked].get("timeline_dates"):
+            scenes[picked]["timeline_dates"] = timeline_dates(scenes[picked])
+        changes += 1
+        log(f"[visuals] variety: scene {picked} remapped to {vt}")
     return changes
 
 def image_fingerprint(path):

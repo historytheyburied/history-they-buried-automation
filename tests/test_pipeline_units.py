@@ -359,3 +359,84 @@ class TestSyncAndOverlap(unittest.TestCase):
         pts = _place_points(["Mycenae", "Ugarit", "Egypt"], 1280, 720)
         self.assertLess(pts[0][0], pts[1][0])   # Mycenae west of Ugarit
         self.assertGreater(pts[2][1], pts[1][1])  # Egypt south (lower on map)
+
+class TestLlmFixes(unittest.TestCase):
+    def test_parse_package_none_guard(self):
+        from src.llm import parse_package
+        with self.assertRaises(ValueError):
+            parse_package(None, TOPIC)
+        with self.assertRaises(ValueError):
+            parse_package("   ", TOPIC)
+
+    def test_openrouter_none_content_guard(self):
+        from unittest.mock import MagicMock, patch
+        from src import llm
+        resp = MagicMock(status_code=200)
+        resp.json.return_value = {"choices": [{"message": {"content": None}}]}
+        with patch.object(llm.requests, "post", return_value=resp):
+            with self.assertRaises(RuntimeError):
+                llm._openai_compat("p", "https://x", "k", "m")
+
+    def test_gemini_request_shape_no_temperature(self):
+        from unittest.mock import MagicMock, patch
+        import os
+        from src import llm
+        captured = {}
+        resp = MagicMock(status_code=200)
+        resp.json.return_value = {"candidates": [{"content": {"parts": [{"text": "{}"}]}}]}
+        def fake_post(url, headers=None, json=None, timeout=None):
+            captured.update(url=url, headers=headers, json=json)
+            return resp
+        with patch.dict(os.environ, {"GEMINI_API_KEY": " test-key "}), \
+             patch.object(llm.requests, "post", side_effect=fake_post):
+            self.assertEqual(llm._gemini("hi", CFG), "{}")
+        gc = captured["json"]["generationConfig"]
+        self.assertNotIn("temperature", gc)
+        self.assertEqual(gc["responseMimeType"], "application/json")
+        self.assertIn("gemini-2.5-flash-lite", captured["url"])
+        self.assertEqual(captured["headers"]["x-goog-api-key"], "test-key")
+
+    def test_gemini_400_surfaces_body(self):
+        from unittest.mock import MagicMock, patch
+        import os
+        from src import llm
+        resp = MagicMock(status_code=400, text='{"error":{"message":"API key not valid"}}')
+        with patch.dict(os.environ, {"GEMINI_API_KEY": "k"}), \
+             patch.object(llm.requests, "post", return_value=resp):
+            with self.assertRaises(RuntimeError) as cm:
+                llm._gemini("hi", CFG)
+        self.assertIn("API key not valid", str(cm.exception))
+
+    def test_expansion_merge_reaches_target(self):
+        from unittest.mock import patch
+        from src import llm
+        scene = lambda n, vt="establishing": {"narration": " ".join(["word"] * n),
+                 "visual_type": vt, "image_prompt": "x", "on_screen_text": "L"}
+        pkg = {"topic": TOPIC, "scenes": [scene(30) for _ in range(28)]}  # 840 words
+        extra = json.dumps({"scenes": [scene(40, "portrait") for _ in range(6)]})
+        with patch.object(llm, "generate_text", return_value=(
+                [s for s in json.loads(extra)["scenes"]], "fake")):
+            out = llm.expand_package(pkg, TOPIC, CFG, log=lambda *a: None)
+        self.assertGreaterEqual(llm.package_words(out), 1050)
+        # inserted before finale: last two scenes are originals
+        self.assertEqual(out["scenes"][-1]["visual_type"], "establishing")
+
+    def test_variety_remap_six_types(self):
+        from src import visuals
+        scenes = [{"visual_type": "artefact" if i % 2 else "establishing",
+                   "image_prompt": "ruins", "on_screen_text": "X",
+                   "narration": "In 1200 BC it burned. By 1150 BC it was gone."}
+                  for i in range(40)]
+        scenes[5]["visual_type"] = "timeline"
+        pkg = {"scenes": scenes, "topic": TOPIC}
+        visuals.normalize_scenes(pkg, log=lambda *a: None)
+        types = {s["visual_type"] for s in scenes}
+        self.assertGreaterEqual(len(types), 6, types)
+        cards = [s for s in scenes if s["visual_type"] in visuals.CARD_TYPES]
+        self.assertLessEqual(len(cards), visuals.max_cards(40))
+
+    def test_ledger_topic001_used_pick_fresh(self):
+        from src.topics import load_ledger
+        ledger = load_ledger()
+        self.assertIn("topic-001", {u["topic_id"] for u in ledger["used_topics"]})
+        self.assertNotEqual(pick_topic(load_topics(), ledger)["id"], "topic-001")

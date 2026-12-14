@@ -25,8 +25,13 @@ Rules:
   so it can pop up on screen at that moment.
 - NEVER invent facts, dates, quotes, statistics, or sources. Separate confirmed facts
   from theories/legends IN the narration ("historians believe...", "legend says...").
-- 32-48 scenes. Each scene: narration (2-4 sentences), visual_type (mix of:
-  establishing, map, timeline, portrait, artefact, quote, chapter).
+- 36-48 scenes, narration 30-40 words per scene (count: 40 scenes x 30 words
+  = 1200; under 1050 total words is REJECTED). Each scene: narration
+  (3-4 sentences), visual_type with AT LEAST 6 distinct types overall and
+  these minimums: establishing >=6, portrait >=4, destruction >=3,
+  artefact >=3, map >=2, chapter >=3, timeline >=1, quote >=1.
+  visual_type values: establishing, destruction, portrait, artefact, map,
+  timeline, quote, chapter.
   NEVER use chart or diagram scenes and never invent statistics or numbers for
   visuals. Card scenes (map, timeline, quote, chapter) total AT MOST 8 scenes;
   all other scenes are cinematic visuals. Timeline scenes must include
@@ -64,6 +69,8 @@ def build_prompt(topic):
                          era=topic["era"], region=topic["region"], hook=topic["hook"])
 
 def parse_package(text, topic):
+    if not text or not str(text).strip():
+        raise ValueError("LLM response was empty/None")
     text = re.sub(r"^```(?:json)?|```$", "", text.strip(), flags=re.M).strip()
     start, end = text.find("{"), text.rfind("}")
     if start < 0 or end < 0:
@@ -72,50 +79,151 @@ def parse_package(text, topic):
     pkg["topic"] = topic
     return pkg
 
-def _gemini(prompt, cfg):
-    key = os.environ["GEMINI_API_KEY"]
-    model = cfg["llm"]["gemini_model"]
+def _err_body(r):
+    try:
+        return r.text[:600].replace("\n", " ")
+    except Exception:
+        return ""
+
+def _gemini(prompt, cfg, model=None):
+    # Documented generateContent shape. NOTE: no temperature/topP/topK --
+    # sampling params were removed for the current Flash family (Dec 2026
+    # cutover) and sending them returns HTTP 400. Error body is surfaced
+    # (never the key) so a 400 is diagnosable from CI logs.
+    key = os.environ["GEMINI_API_KEY"].strip()
+    model = model or cfg["llm"]["gemini_model"]
     r = requests.post(
         f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent",
         headers={"x-goog-api-key": key, "Content-Type": "application/json"},
-        json={"contents": [{"parts": [{"text": prompt}]}],
-              "generationConfig": {"responseMimeType": "application/json", "temperature": 0.8}},
+        json={"contents": [{"role": "user", "parts": [{"text": prompt}]}],
+              "generationConfig": {"responseMimeType": "application/json",
+                                   "maxOutputTokens": 16384}},
         timeout=180)
-    r.raise_for_status()
-    return r.json()["candidates"][0]["content"]["parts"][0]["text"]
+    if r.status_code != 200:
+        raise RuntimeError(f"gemini {model} HTTP {r.status_code}: {_err_body(r)}")
+    data = r.json()
+    try:
+        text = data["candidates"][0]["content"]["parts"][0]["text"]
+    except (KeyError, IndexError, TypeError):
+        raise RuntimeError(f"gemini {model} unexpected response: {str(data)[:400]}")
+    if not text or not text.strip():
+        raise RuntimeError(f"gemini {model} returned empty text")
+    return text
 
 def _openai_compat(prompt, url, key, model):
-    r = requests.post(url, headers={"Authorization": f"Bearer {key}"},
+    r = requests.post(url, headers={"Authorization": f"Bearer {key.strip()}"},
                       json={"model": model, "temperature": 0.8,
                             "messages": [{"role": "user", "content": prompt}]}, timeout=180)
-    r.raise_for_status()
-    return r.json()["choices"][0]["message"]["content"]
+    if r.status_code != 200:
+        raise RuntimeError(f"{model} HTTP {r.status_code}: {_err_body(r)}")
+    data = r.json()
+    try:
+        content = data["choices"][0]["message"]["content"]
+    except (KeyError, IndexError, TypeError):
+        raise RuntimeError(f"{model} unexpected response: {str(data)[:400]}")
+    if not content or not str(content).strip():
+        # OpenRouter free router sometimes returns content=None (reasoning
+        # only / empty completion). Treat as retryable, never crash on strip.
+        raise RuntimeError(f"{model} returned empty/None content")
+    return content
 
-def generate_package(topic, cfg, log=print):
-    """Gemini primary, Groq fallback, OpenRouter :free fallback. Raises if all fail."""
-    prompt = build_prompt(topic)
+def _providers(prompt, cfg):
     providers = []
     if os.environ.get("GEMINI_API_KEY"):
-        providers.append(("gemini", lambda: _gemini(prompt, cfg)))
+        models = cfg["llm"].get("gemini_models") or [cfg["llm"]["gemini_model"]]
+        for m in models:
+            providers.append((f"gemini:{m}", (lambda m=m: _gemini(prompt, cfg, m))))
     if os.environ.get("GROQ_API_KEY"):
         providers.append(("groq", lambda: _openai_compat(
             prompt, "https://api.groq.com/openai/v1/chat/completions",
             os.environ["GROQ_API_KEY"], cfg["llm"]["groq_model"])))
     if os.environ.get("OPENROUTER_API_KEY"):
-        providers.append(("openrouter", lambda: _openai_compat(
-            prompt, "https://openrouter.ai/api/v1/chat/completions",
-            os.environ["OPENROUTER_API_KEY"], cfg["llm"]["openrouter_model"])))
+        models = cfg["llm"].get("openrouter_models") or [cfg["llm"]["openrouter_model"]]
+        for m in models:
+            providers.append((f"openrouter:{m}", (lambda m=m: _openai_compat(
+                prompt, "https://openrouter.ai/api/v1/chat/completions",
+                os.environ["OPENROUTER_API_KEY"], m))))
+    return providers
+
+def generate_text(prompt, cfg, log=print, parse=None):
+    """Try each provider/model in order; parse(text) validates if given."""
+    providers = _providers(prompt, cfg)
     if not providers:
         raise RuntimeError("No LLM key set: need GEMINI_API_KEY, GROQ_API_KEY, or OPENROUTER_API_KEY")
     errors = []
     for name, fn in providers:
         for attempt in range(cfg["llm"].get("max_retries", 3)):
             try:
-                pkg = parse_package(fn(), topic)
-                pkg["llm_provider"] = name
-                log(f"[llm] package generated via {name}")
-                return pkg
+                text = fn()
+                result = parse(text) if parse else text
+                log(f"[llm] generated via {name}")
+                return result, name
             except Exception as e:  # noqa: BLE001 - fall through to next provider
                 errors.append(f"{name} attempt {attempt+1}: {e}")
                 log(f"[llm] {errors[-1]}")
+                # A 400/401/403 will not heal by retrying the same model.
+                if any(c in str(e) for c in ("HTTP 400", "HTTP 401", "HTTP 403", "HTTP 404")):
+                    break
     raise RuntimeError("All LLM providers failed: " + " | ".join(errors))
+
+def package_words(pkg):
+    return len(re.findall(r"[A-Za-z0-9'’-]+",
+                          " ".join(s.get("narration", "") for s in pkg.get("scenes", []))))
+
+EXPAND_PROMPT = """You are expanding a history documentary script that is TOO SHORT.
+Topic: {title} ({era}, {region}). Hook: {hook}
+Current script: {words} words. It needs {need} MORE narration words.
+
+Existing scene on-screen labels (do NOT repeat these beats):
+{labels}
+
+Write {n} NEW scenes as STRICT JSON only: {{"scenes":[{{"narration":"...",
+"visual_type":"portrait","image_prompt":"...","on_screen_text":"...",
+"animation":"zoom_in","transition":"crossfade","sfx":"wind"}}]}}
+Rules: American English; each narration 35-45 words, 3-4 short sentences;
+deepen evidence, daily life, competing theories (labelled as theories) and
+consequences -- NEVER invent facts, dates, quotes or statistics; separate
+confirmed facts from legend in the narration. visual_type mix across the new
+scenes: portrait, destruction, map, chapter, timeline, quote, artefact,
+establishing (at least 4 distinct). image_prompt cinematic, absolutely no
+text/letters/labels in image. These scenes insert before the finale, so do
+NOT write a conclusion, CTA or subscribe line."""
+
+def expand_package(pkg, topic, cfg, log=print, target=1050):
+    """Expansion loop: up to 2 extra LLM calls until >= target words."""
+    for round_ in range(2):
+        words = package_words(pkg)
+        if words >= target:
+            break
+        need = target + 80 - words
+        n = max(2, min(10, -(-need // 38)))
+        labels = "; ".join(s.get("on_screen_text", "") for s in pkg["scenes"])[:1200]
+        prompt = EXPAND_PROMPT.format(title=topic["title_angle"], era=topic["era"],
+                                      region=topic["region"], hook=topic["hook"],
+                                      words=words, need=need, n=n, labels=labels)
+        def _parse(text):
+            data = json.loads(text[text.find("{"):text.rfind("}") + 1])
+            scenes = [s for s in data.get("scenes", [])
+                      if s.get("narration") and len(s["narration"].split()) >= 15]
+            if not scenes:
+                raise ValueError("expansion returned no usable scenes")
+            return scenes
+        new_scenes, provider = generate_text(prompt, cfg, log, parse=_parse)
+        scenes = pkg["scenes"]
+        insert_at = max(1, len(scenes) - 2)  # before finale/CTA scenes
+        pkg["scenes"] = scenes[:insert_at] + new_scenes + scenes[insert_at:]
+        log(f"[llm] expansion round {round_+1} via {provider}: +{len(new_scenes)} scenes, "
+            f"{words} -> {package_words(pkg)} words")
+    return pkg
+
+def generate_package(topic, cfg, log=print):
+    """Gemini (flash-lite, then flash) primary, Groq, OpenRouter :free fallback.
+    Expands the script until it reaches the 1050-word floor."""
+    pkg, provider = generate_text(build_prompt(topic), cfg, log,
+                                  parse=lambda t: parse_package(t, topic))
+    pkg["llm_provider"] = provider
+    if package_words(pkg) < 1050:
+        log(f"[llm] package only {package_words(pkg)} words; expanding")
+        pkg = expand_package(pkg, topic, cfg, log)
+    log(f"[llm] final package {package_words(pkg)} words, {len(pkg['scenes'])} scenes")
+    return pkg
