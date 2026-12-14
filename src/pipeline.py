@@ -36,6 +36,15 @@ def run(mode="test", slot="noon", mock=False, no_upload=False, output_dir=None,
     if mock:
         no_upload = True  # mock must NEVER upload
     topics, ledger = load_topics(), load_ledger()
+    if mode == "daily" and not no_upload and not mock:
+        target = publish_at_iso(slot, min_lead_minutes=cfg["publish"]["min_lead_minutes"],
+                                offset_days=publish_offset_days)
+        for u in ledger.get("used_topics", []):
+            if u.get("publish_at") == target and u.get("video_id"):
+                log(f"[pipeline] slot {slot} {target} already scheduled "
+                    f"(video {u['video_id']}); skipping duplicate run")
+                return {"skipped": True, "publish_at": target,
+                        "video_id": u["video_id"], "uploaded": False}
     topic = pick_topic(topics, ledger, topic_id)
     log(f"[pipeline] mode={mode} slot={slot} mock={mock} topic={topic['id']} {topic['title_angle']}")
 
