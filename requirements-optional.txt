@@ -1,0 +1,9 @@
+# Heavy / optional quality upgrades. The pipeline runs without these and logs what it skipped.
+kokoro>=0.9
+soundfile>=0.12
+faster-whisper>=1.0
+rembg>=2.0
+# Real-ESRGAN and Depth Anything V2 are intentionally NOT pinned here: install
+# from their official repos only after checking model licences (Depth Anything
+# V2 Small is Apache-2.0; Base/Large/Giant are CC-BY-NC and must not be used
+# for a monetized channel).

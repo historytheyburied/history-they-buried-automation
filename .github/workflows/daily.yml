@@ -1,0 +1,80 @@
+name: Daily documentaries (12 PM + 7 PM Eastern)
+# Cron is UTC and GitHub often starts late, so runs start ~5h before each slot
+# and the video is uploaded scheduled (publishAt) for the exact Eastern time.
+# 12:00 ET = 16:00/17:00 UTC (EDT/EST); 19:00 ET = 23:00/00:00 UTC.
+on:
+  schedule:
+    - cron: "0 11 * * *"   # prepares the 12:00 PM Eastern slot
+    - cron: "0 18 * * *"   # prepares the 7:00 PM Eastern slot
+  workflow_dispatch:
+    inputs:
+      slot:
+        description: "Publish slot (Eastern)"
+        type: choice
+        options: [noon, evening]
+        default: noon
+      no_upload:
+        description: "Dry run without upload"
+        type: boolean
+        default: false
+permissions:
+  contents: write   # commit data/ledger.json after a successful scheduled upload
+concurrency:
+  group: daily-documentary
+  cancel-in-progress: false
+jobs:
+  daily:
+    runs-on: ubuntu-latest
+    timeout-minutes: 240
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+      - name: Install FFmpeg
+        run: sudo apt-get update && sudo apt-get install -y ffmpeg espeak-ng
+      - name: Install Python deps
+        run: |
+          pip install -r requirements.txt
+          pip install kokoro soundfile || echo "Kokoro optional install failed; Edge TTS fallback will be used"
+      - name: Decide slot
+        id: slot
+        run: |
+          if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
+            echo "slot=${{ inputs.slot }}" >> "$GITHUB_OUTPUT"
+          elif [ "${{ github.event.schedule }}" = "0 18 * * *" ]; then
+            echo "slot=evening" >> "$GITHUB_OUTPUT"
+          else
+            echo "slot=noon" >> "$GITHUB_OUTPUT"
+          fi
+      - name: Build and schedule-upload documentary
+        env:
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          GROQ_API_KEY: ${{ secrets.GROQ_API_KEY }}
+          OPENROUTER_API_KEY: ${{ secrets.OPENROUTER_API_KEY }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          YOUTUBE_CLIENT_ID: ${{ secrets.YOUTUBE_CLIENT_ID }}
+          YOUTUBE_CLIENT_SECRET: ${{ secrets.YOUTUBE_CLIENT_SECRET }}
+          YOUTUBE_REFRESH_TOKEN: ${{ secrets.YOUTUBE_REFRESH_TOKEN }}
+        run: |
+          EXTRA=""
+          if [ "${{ inputs.no_upload }}" = "true" ]; then EXTRA="--no-upload"; fi
+          python -m src.pipeline --mode daily --slot "${{ steps.slot.outputs.slot }}" \
+            --output-dir "output/daily-${{ steps.slot.outputs.slot }}" $EXTRA
+      - name: Commit ledger
+        if: success()
+        run: |
+          git config user.name "history-they-buried-bot"
+          git config user.email "bot@users.noreply.github.com"
+          git add data/ledger.json
+          git diff --cached --quiet || git commit -m "ledger: mark topic used (${{ steps.slot.outputs.slot }})"
+          git push
+      - name: Upload artifacts (always, so failures never lose the video)
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: daily-${{ steps.slot.outputs.slot }}-output
+          path: output/
+          retention-days: 14

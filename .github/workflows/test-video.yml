@@ -1,0 +1,48 @@
+name: Test video (no upload)
+on:
+  workflow_dispatch:
+    inputs:
+      mock:
+        description: "Offline mock smoke render"
+        type: boolean
+        default: true
+permissions:
+  contents: read
+jobs:
+  test-video:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+      - name: Install FFmpeg
+        run: sudo apt-get update && sudo apt-get install -y ffmpeg espeak-ng
+      - name: Install Python deps
+        run: |
+          pip install -r requirements.txt
+          pip install kokoro soundfile || echo "Kokoro optional install failed; Edge TTS fallback will be used"
+      - name: Unit tests
+        run: python -m unittest discover -s tests -v
+      - name: Build test video (never uploads)
+        env:
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          GROQ_API_KEY: ${{ secrets.GROQ_API_KEY }}
+          OPENROUTER_API_KEY: ${{ secrets.OPENROUTER_API_KEY }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+        run: |
+          if [ "${{ inputs.mock }}" = "true" ]; then
+            python -m src.pipeline --mode test --mock --no-upload --output-dir output/test
+          else
+            python -m src.pipeline --mode test --no-upload --output-dir output/test
+          fi
+      - name: Upload test outputs
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: test-video-output
+          path: output/test
+          retention-days: 14

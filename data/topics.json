@@ -1,0 +1,924 @@
+{
+  "topics": [
+    {
+      "id": "topic-001",
+      "title_angle": "The Empire That Vanished in One Night",
+      "category": "Rise and Fall of Empires",
+      "era": "Bronze Age",
+      "region": "Eastern Mediterranean",
+      "hook": "Around 1200 BC, palace after palace burned — and nobody can prove who did it."
+    },
+    {
+      "id": "topic-002",
+      "title_angle": "The City the Desert Swallowed Whole",
+      "category": "Abandoned & Buried Cities",
+      "era": "Ancient",
+      "region": "Namibia",
+      "hook": "A diamond town was abandoned to the sand, and the desert moved into every house."
+    },
+    {
+      "id": "topic-003",
+      "title_angle": "The King Erased From Every Stone",
+      "category": "Forgotten Empires",
+      "era": "New Kingdom Egypt",
+      "region": "Egypt",
+      "hook": "His statues were smashed and his name chiseled out — by his own successors."
+    },
+    {
+      "id": "topic-004",
+      "title_angle": "The Lost Capital Under the Jungle",
+      "category": "Lost Civilizations",
+      "era": "Medieval",
+      "region": "Cambodia",
+      "hook": "A city larger than medieval London disappeared under the trees for centuries."
+    },
+    {
+      "id": "topic-005",
+      "title_angle": "The Ship That Sailed Into the Ice and Never Returned",
+      "category": "Unsolved Historical Mysteries",
+      "era": "19th century",
+      "region": "Canadian Arctic",
+      "hook": "129 men, two ships, and a note that only deepens the mystery."
+    },
+    {
+      "id": "topic-006",
+      "title_angle": "The Empire Built by a Slave Who Became Emperor",
+      "category": "Forgotten Empires",
+      "era": "Medieval",
+      "region": "Mali",
+      "hook": "He entered the palace in chains and left it wearing the crown."
+    },
+    {
+      "id": "topic-007",
+      "title_angle": "The Town That Drowned Twice",
+      "category": "Abandoned & Buried Cities",
+      "era": "Medieval",
+      "region": "England",
+      "hook": "Dunwich was a great port — until the sea took it street by street."
+    },
+    {
+      "id": "topic-008",
+      "title_angle": "The Bronze Army Buried for 2,000 Years",
+      "category": "Lost Civilizations",
+      "era": "Ancient China",
+      "region": "China",
+      "hook": "Thousands of life-size soldiers stood guard underground, unseen for two millennia."
+    },
+    {
+      "id": "topic-009",
+      "title_angle": "The Plague That Broke an Empire",
+      "category": "Rise and Fall of Empires",
+      "era": "Late Antiquity",
+      "region": "Byzantine Empire",
+      "hook": "One disease undid Justinian's dream of restoring Rome."
+    },
+    {
+      "id": "topic-010",
+      "title_angle": "The Island City That Sank Beneath the Waves",
+      "category": "Unsolved Historical Mysteries",
+      "era": "Bronze Age",
+      "region": "Aegean Sea",
+      "hook": "Was Thera's eruption the seed of the Atlantis legend?"
+    },
+    {
+      "id": "topic-011",
+      "title_angle": "The Forgotten Queen Who Held Off Rome",
+      "category": "Forgotten Empires",
+      "era": "1st century AD",
+      "region": "Britain",
+      "hook": "Boudica burned three Roman cities before her army was destroyed."
+    },
+    {
+      "id": "topic-012",
+      "title_angle": "The City of Gold That Never Existed",
+      "category": "Unsolved Historical Mysteries",
+      "era": "Colonial era",
+      "region": "South America",
+      "hook": "Centuries of explorers died chasing El Dorado."
+    },
+    {
+      "id": "topic-013",
+      "title_angle": "The Monastery City in the Clouds",
+      "category": "Abandoned & Buried Cities",
+      "era": "15th century",
+      "region": "Peru",
+      "hook": "Machu Picchu was never found by the conquistadors — then forgotten."
+    },
+    {
+      "id": "topic-014",
+      "title_angle": "The Empire That Melted Away",
+      "category": "Rise and Fall of Empires",
+      "era": "Medieval",
+      "region": "West Africa",
+      "hook": "Songhai was richer than Europe, then fell to a few hundred musketeers."
+    },
+    {
+      "id": "topic-015",
+      "title_angle": "The Writing Nobody on Earth Can Read",
+      "category": "Unsolved Historical Mysteries",
+      "era": "Bronze Age",
+      "region": "Indus Valley",
+      "hook": "The Indus script has resisted every codebreaker for a century."
+    },
+    {
+      "id": "topic-016",
+      "title_angle": "The Port City Buried by a Volcano",
+      "category": "Abandoned & Buried Cities",
+      "era": "1st century AD",
+      "region": "Italy",
+      "hook": "Pompeii was frozen mid-sentence in a single day."
+    },
+    {
+      "id": "topic-017",
+      "title_angle": "The Khan Who Conquered Half the World",
+      "category": "Forgotten Empires",
+      "era": "13th century",
+      "region": "Mongolia",
+      "hook": "Genghis Khan's empire stretched from Korea to Hungary."
+    },
+    {
+      "id": "topic-018",
+      "title_angle": "The Lost Legion of Rome",
+      "category": "Unsolved Historical Mysteries",
+      "era": "1st century BC",
+      "region": "Mesopotamia",
+      "hook": "10,000 Roman soldiers marched east and vanished from history."
+    },
+    {
+      "id": "topic-019",
+      "title_angle": "The Sunken City Off the Coast of India",
+      "category": "Lost Civilizations",
+      "era": "Ancient",
+      "region": "Gulf of Khambhat",
+      "hook": "Divers found structures where no city should be."
+    },
+    {
+      "id": "topic-020",
+      "title_angle": "The Empire That Traded in Salt and Gold",
+      "category": "Forgotten Empires",
+      "era": "Medieval",
+      "region": "Ghana Empire",
+      "hook": "Salt was worth its weight in gold — literally."
+    },
+    {
+      "id": "topic-021",
+      "title_angle": "The Ghost Town the Gold Rush Left Behind",
+      "category": "Abandoned & Buried Cities",
+      "era": "19th century",
+      "region": "California, USA",
+      "hook": "Bodie went from boomtown to ghost town in one generation."
+    },
+    {
+      "id": "topic-022",
+      "title_angle": "The Fall of the House of Osman",
+      "category": "Rise and Fall of Empires",
+      "era": "Early 20th century",
+      "region": "Turkey",
+      "hook": "Six centuries of empire ended with one signature."
+    },
+    {
+      "id": "topic-023",
+      "title_angle": "The Tomb Robbers Who Beat the Archaeologists",
+      "category": "Unsolved Historical Mysteries",
+      "era": "Ancient Egypt",
+      "region": "Egypt",
+      "hook": "Almost every pharaoh's tomb was emptied in antiquity."
+    },
+    {
+      "id": "topic-024",
+      "title_angle": "The City Built Inside a Mountain",
+      "category": "Lost Civilizations",
+      "era": "12th century",
+      "region": "Jordan",
+      "hook": "Petra's treasury was carved, not built — then the city was lost."
+    },
+    {
+      "id": "topic-025",
+      "title_angle": "The Emperor Who Burned the Books",
+      "category": "Forgotten Empires",
+      "era": "Ancient China",
+      "region": "China",
+      "hook": "Qin Shi Huang unified China and tried to erase its past."
+    },
+    {
+      "id": "topic-026",
+      "title_angle": "The Island Prison Nobody Escaped",
+      "category": "Abandoned & Buried Cities",
+      "era": "20th century",
+      "region": "California, USA",
+      "hook": "Alcatraz held America's most dangerous men in sight of freedom."
+    },
+    {
+      "id": "topic-027",
+      "title_angle": "The Collapse of the Maya World",
+      "category": "Rise and Fall of Empires",
+      "era": "9th century",
+      "region": "Mesoamerica",
+      "hook": "Great cities emptied within a lifetime, and the jungle took them."
+    },
+    {
+      "id": "topic-028",
+      "title_angle": "The Voynich Manuscript Nobody Can Decipher",
+      "category": "Unsolved Historical Mysteries",
+      "era": "15th century",
+      "region": "Europe",
+      "hook": "A book in an unknown language with plants that do not exist."
+    },
+    {
+      "id": "topic-029",
+      "title_angle": "The Lost City of the Monkey God",
+      "category": "Lost Civilizations",
+      "era": "Pre-Columbian",
+      "region": "Honduras",
+      "hook": "Legends spoke of a white city hidden in the rainforest."
+    },
+    {
+      "id": "topic-030",
+      "title_angle": "The Pirate Republic That Defied Empires",
+      "category": "Forgotten Empires",
+      "era": "18th century",
+      "region": "Caribbean",
+      "hook": "Nassau was run by pirates who wrote their own code."
+    },
+    {
+      "id": "topic-031",
+      "title_angle": "The Town Preserved by a Landslide",
+      "category": "Abandoned & Buried Cities",
+      "era": "20th century",
+      "region": "Italy",
+      "hook": "Craco's empty streets still watch over the valley."
+    },
+    {
+      "id": "topic-032",
+      "title_angle": "The Last Days of Constantinople",
+      "category": "Rise and Fall of Empires",
+      "era": "1453",
+      "region": "Turkey",
+      "hook": "1,100 years of empire ended in 53 days of siege."
+    },
+    {
+      "id": "topic-033",
+      "title_angle": "The Amber Room That Vanished",
+      "category": "Unsolved Historical Mysteries",
+      "era": "20th century",
+      "region": "Russia/Germany",
+      "hook": "An entire room of amber disappeared in World War II."
+    },
+    {
+      "id": "topic-034",
+      "title_angle": "The Cave City of a Thousand Churches",
+      "category": "Lost Civilizations",
+      "era": "Medieval",
+      "region": "Turkey",
+      "hook": "Cappadocia hid whole cities underground."
+    },
+    {
+      "id": "topic-035",
+      "title_angle": "The Empire of the Sea People",
+      "category": "Forgotten Empires",
+      "era": "Bronze Age",
+      "region": "Mediterranean",
+      "hook": "They destroyed empires and left almost no trace of themselves."
+    },
+    {
+      "id": "topic-036",
+      "title_angle": "The Resort Town the Volcano Buried",
+      "category": "Abandoned & Buried Cities",
+      "era": "20th century",
+      "region": "Montserrat",
+      "hook": "Plymouth is a modern Pompeii, buried in ash in 1997."
+    },
+    {
+      "id": "topic-037",
+      "title_angle": "The Dynasty That Built a Wall and Fell Anyway",
+      "category": "Rise and Fall of Empires",
+      "era": "17th century",
+      "region": "China",
+      "hook": "The Ming built the Great Wall higher — and still fell."
+    },
+    {
+      "id": "topic-038",
+      "title_angle": "The Lost Colony of Roanoke",
+      "category": "Unsolved Historical Mysteries",
+      "era": "16th century",
+      "region": "North Carolina, USA",
+      "hook": "117 settlers vanished, leaving one word carved in wood."
+    },
+    {
+      "id": "topic-039",
+      "title_angle": "The Stone City of Great Zimbabwe",
+      "category": "Lost Civilizations",
+      "era": "Medieval",
+      "region": "Zimbabwe",
+      "hook": "Massive walls with no mortar, built by a forgotten kingdom."
+    },
+    {
+      "id": "topic-040",
+      "title_angle": "The Warrior Queen of the Steppe",
+      "category": "Forgotten Empires",
+      "era": "Ancient",
+      "region": "Central Asia",
+      "hook": "Tomyris defeated Cyrus the Great, founder of Persia."
+    },
+    {
+      "id": "topic-041",
+      "title_angle": "The Mining Town Frozen in Time",
+      "category": "Abandoned & Buried Cities",
+      "era": "20th century",
+      "region": "Russia",
+      "hook": "Pyramiden's Soviet streets stand empty in the Arctic."
+    },
+    {
+      "id": "topic-042",
+      "title_angle": "The Empire That Taxed Itself to Death",
+      "category": "Rise and Fall of Empires",
+      "era": "Late Rome",
+      "region": "Roman Empire",
+      "hook": "Rome's fall began in its account books."
+    },
+    {
+      "id": "topic-043",
+      "title_angle": "The Antikythera Mechanism",
+      "category": "Unsolved Historical Mysteries",
+      "era": "Ancient Greece",
+      "region": "Aegean Sea",
+      "hook": "A 2,000-year-old computer that should not exist."
+    },
+    {
+      "id": "topic-044",
+      "title_angle": "The City Under the City",
+      "category": "Lost Civilizations",
+      "era": "Ancient",
+      "region": "Turkey",
+      "hook": "Derinkuyu could shelter 20,000 people underground."
+    },
+    {
+      "id": "topic-045",
+      "title_angle": "The Forgotten Pharaoh of the Heretic City",
+      "category": "Forgotten Empires",
+      "era": "New Kingdom Egypt",
+      "region": "Egypt",
+      "hook": "Akhenaten built a new capital and a new religion — both were erased."
+    },
+    {
+      "id": "topic-046",
+      "title_angle": "The Island the Sea Is Eating",
+      "category": "Abandoned & Buried Cities",
+      "era": "Medieval",
+      "region": "England",
+      "hook": "Ravenser Odd was a busy port that the North Sea erased."
+    },
+    {
+      "id": "topic-047",
+      "title_angle": "The Fall of Carthage",
+      "category": "Rise and Fall of Empires",
+      "era": "146 BC",
+      "region": "Tunisia",
+      "hook": "Rome salted the earth so nothing would grow again — or did it?"
+    },
+    {
+      "id": "topic-048",
+      "title_angle": "The Nazca Lines From the Sky",
+      "category": "Unsolved Historical Mysteries",
+      "era": "Ancient",
+      "region": "Peru",
+      "hook": "Giant drawings only visible from the air, made 2,000 years ago."
+    },
+    {
+      "id": "topic-049",
+      "title_angle": "The Lost Temples of Angkor",
+      "category": "Lost Civilizations",
+      "era": "Medieval",
+      "region": "Cambodia",
+      "hook": "The largest religious monument on Earth was swallowed by forest."
+    },
+    {
+      "id": "topic-050",
+      "title_angle": "The Sultan Who Gave Away So Much Gold Prices Crashed",
+      "category": "Forgotten Empires",
+      "era": "14th century",
+      "region": "Mali",
+      "hook": "Mansa Musa's pilgrimage broke Egypt's gold market for a decade."
+    },
+    {
+      "id": "topic-051",
+      "title_angle": "The Town Where Time Stopped in 1960",
+      "category": "Abandoned & Buried Cities",
+      "era": "20th century",
+      "region": "USA",
+      "hook": "Centralia has been burning underground since 1962."
+    },
+    {
+      "id": "topic-052",
+      "title_angle": "The Empire Divided by One River",
+      "category": "Rise and Fall of Empires",
+      "era": "Ancient",
+      "region": "Egypt",
+      "hook": "The Nile made Egypt rich — and its failure starved it."
+    },
+    {
+      "id": "topic-053",
+      "title_angle": "The Shroud and the Missing Centuries",
+      "category": "Unsolved Historical Mysteries",
+      "era": "Medieval",
+      "region": "Europe",
+      "hook": "A cloth with no agreed origin still defies science."
+    },
+    {
+      "id": "topic-054",
+      "title_angle": "The Cliff Dwellings of Mesa Verde",
+      "category": "Lost Civilizations",
+      "era": "12th century",
+      "region": "Colorado, USA",
+      "hook": "A whole civilization lived in stone palaces on cliff faces."
+    },
+    {
+      "id": "topic-055",
+      "title_angle": "The Last Emperor of a Thousand-Year Empire",
+      "category": "Forgotten Empires",
+      "era": "15th century",
+      "region": "Byzantium",
+      "hook": "Constantine XI died fighting on the walls of his city."
+    },
+    {
+      "id": "topic-056",
+      "title_angle": "The City the Earthquake Rebuilt in a Day",
+      "category": "Abandoned & Buried Cities",
+      "era": "18th century",
+      "region": "Portugal",
+      "hook": "Lisbon's quake changed philosophy, science, and architecture."
+    },
+    {
+      "id": "topic-057",
+      "title_angle": "The Fall of the Aztec Empire",
+      "category": "Rise and Fall of Empires",
+      "era": "16th century",
+      "region": "Mexico",
+      "hook": "Disease, not swords, destroyed Tenochtitlan."
+    },
+    {
+      "id": "topic-058",
+      "title_angle": "The Bermuda Triangle of the Ancient World",
+      "category": "Unsolved Historical Mysteries",
+      "era": "Ancient",
+      "region": "Mediterranean",
+      "hook": "Ships vanished in the same waters for 3,000 years."
+    },
+    {
+      "id": "topic-059",
+      "title_angle": "The Buried City of Troy",
+      "category": "Lost Civilizations",
+      "era": "Bronze Age",
+      "region": "Turkey",
+      "hook": "Nine cities stacked on top of each other, and one famous war."
+    },
+    {
+      "id": "topic-060",
+      "title_angle": "The Empire Run by Eunuchs and Concubines",
+      "category": "Forgotten Empires",
+      "era": "Imperial China",
+      "region": "China",
+      "hook": "Power in the Forbidden City rarely sat on the throne."
+    },
+    {
+      "id": "topic-061",
+      "title_angle": "The Ghost Fleet of the Aral Sea",
+      "category": "Abandoned & Buried Cities",
+      "era": "20th century",
+      "region": "Kazakhstan",
+      "hook": "Ships rust in a desert where a sea used to be."
+    },
+    {
+      "id": "topic-062",
+      "title_angle": "The Year Without a Summer",
+      "category": "Rise and Fall of Empires",
+      "era": "1816",
+      "region": "Global",
+      "hook": "A volcano on the other side of the world starved continents."
+    },
+    {
+      "id": "topic-063",
+      "title_angle": "The Lost Army of Cambyses",
+      "category": "Unsolved Historical Mysteries",
+      "era": "6th century BC",
+      "region": "Egyptian desert",
+      "hook": "50,000 Persian soldiers marched into the sand and never came out."
+    },
+    {
+      "id": "topic-064",
+      "title_angle": "The Stone Spheres of Costa Rica",
+      "category": "Lost Civilizations",
+      "era": "Pre-Columbian",
+      "region": "Costa Rica",
+      "hook": "Perfect stone balls, some two meters wide, made by unknown hands."
+    },
+    {
+      "id": "topic-065",
+      "title_angle": "The Queen Who Ruled the Nile",
+      "category": "Forgotten Empires",
+      "era": "Ancient Egypt",
+      "region": "Egypt",
+      "hook": "Hatshepsut ruled as pharaoh and was nearly erased for it."
+    },
+    {
+      "id": "topic-066",
+      "title_angle": "The Town the River Took Back",
+      "category": "Abandoned & Buried Cities",
+      "era": "19th century",
+      "region": "Mississippi, USA",
+      "hook": "Whole river towns slid into the Mississippi."
+    },
+    {
+      "id": "topic-067",
+      "title_angle": "The Fall of Nineveh",
+      "category": "Rise and Fall of Empires",
+      "era": "612 BC",
+      "region": "Iraq",
+      "hook": "The greatest city on Earth burned in a single season."
+    },
+    {
+      "id": "topic-068",
+      "title_angle": "The Baghdad Battery",
+      "category": "Unsolved Historical Mysteries",
+      "era": "Ancient",
+      "region": "Iraq",
+      "hook": "Did ancient people generate electricity 2,000 years ago?"
+    },
+    {
+      "id": "topic-069",
+      "title_angle": "The Lost City of Ubar",
+      "category": "Lost Civilizations",
+      "era": "Ancient",
+      "region": "Oman",
+      "hook": "The Atlantis of the Sands was found by satellite."
+    },
+    {
+      "id": "topic-070",
+      "title_angle": "The Empire of a Hundred Languages",
+      "category": "Forgotten Empires",
+      "era": "Medieval",
+      "region": "Ethiopia",
+      "hook": "Axum traded with Rome, Persia, and India at once."
+    },
+    {
+      "id": "topic-071",
+      "title_angle": "The Island Fortress the Sea Abandoned",
+      "category": "Abandoned & Buried Cities",
+      "era": "Medieval",
+      "region": "France",
+      "hook": "Mont-Saint-Michel was impregnable — and nearly forgotten."
+    },
+    {
+      "id": "topic-072",
+      "title_angle": "The Collapse of the Khmer Empire",
+      "category": "Rise and Fall of Empires",
+      "era": "15th century",
+      "region": "Cambodia",
+      "hook": "Angkor's fall took centuries, not a day."
+    },
+    {
+      "id": "topic-073",
+      "title_angle": "The Dendera Light Reliefs",
+      "category": "Unsolved Historical Mysteries",
+      "era": "Ancient Egypt",
+      "region": "Egypt",
+      "hook": "Carvings that look like light bulbs in a temple crypt."
+    },
+    {
+      "id": "topic-074",
+      "title_angle": "The Sunken Kingdom of Lyonesse",
+      "category": "Lost Civilizations",
+      "era": "Legendary",
+      "region": "Cornwall, England",
+      "hook": "A drowned land of 140 churches beneath the waves."
+    },
+    {
+      "id": "topic-075",
+      "title_angle": "The Warlord Who United Japan and Died in a Fire",
+      "category": "Forgotten Empires",
+      "era": "16th century",
+      "region": "Japan",
+      "hook": "Oda Nobunaga was betrayed by his own general."
+    },
+    {
+      "id": "topic-076",
+      "title_angle": "The City of the Dead That Outgrew the Living",
+      "category": "Abandoned & Buried Cities",
+      "era": "Ancient",
+      "region": "Egypt",
+      "hook": "Thebes built for eternity on the west bank of the Nile."
+    },
+    {
+      "id": "topic-077",
+      "title_angle": "The Fall of the Inca Empire",
+      "category": "Rise and Fall of Empires",
+      "era": "16th century",
+      "region": "Peru",
+      "hook": "168 Spaniards captured an emperor in front of 80,000 men."
+    },
+    {
+      "id": "topic-078",
+      "title_angle": "The Crystal Skulls Mystery",
+      "category": "Unsolved Historical Mysteries",
+      "era": "19th century",
+      "region": "Mexico",
+      "hook": "Ancient artifacts or clever fakes?"
+    },
+    {
+      "id": "topic-079",
+      "title_angle": "The Lost Library of Alexandria",
+      "category": "Lost Civilizations",
+      "era": "Ancient Egypt",
+      "region": "Egypt",
+      "hook": "The greatest library of antiquity burned — but when, and how much was lost?"
+    },
+    {
+      "id": "topic-080",
+      "title_angle": "The Empire That Worshipped the Sun",
+      "category": "Forgotten Empires",
+      "era": "Ancient",
+      "region": "Persia",
+      "hook": "Mithras travelled from Persia to Roman Britain."
+    },
+    {
+      "id": "topic-081",
+      "title_angle": "The Town Built for a War That Ended",
+      "category": "Abandoned & Buried Cities",
+      "era": "20th century",
+      "region": "USA",
+      "hook": "Whole atomic towns were built in secret and erased."
+    },
+    {
+      "id": "topic-082",
+      "title_angle": "The Fall of the Western Roman Empire",
+      "category": "Rise and Fall of Empires",
+      "era": "476 AD",
+      "region": "Italy",
+      "hook": "The date schoolbooks give is only half the story."
+    },
+    {
+      "id": "topic-083",
+      "title_angle": "The Piri Reis Map",
+      "category": "Unsolved Historical Mysteries",
+      "era": "16th century",
+      "region": "Turkey",
+      "hook": "A map showing coastlines nobody should have known."
+    },
+    {
+      "id": "topic-084",
+      "title_angle": "The Buried Palaces of the Assyrians",
+      "category": "Lost Civilizations",
+      "era": "Ancient",
+      "region": "Iraq",
+      "hook": "Nimrud's treasures survived 3,000 years underground."
+    },
+    {
+      "id": "topic-085",
+      "title_angle": "The Pirate Queen Who Commanded 80,000",
+      "category": "Forgotten Empires",
+      "era": "19th century",
+      "region": "China",
+      "hook": "Ching Shih ran the largest pirate fleet in history."
+    },
+    {
+      "id": "topic-086",
+      "title_angle": "The City That Moved Itself",
+      "category": "Abandoned & Buried Cities",
+      "era": "19th century",
+      "region": "Sweden",
+      "hook": "Kiruna is being relocated building by building."
+    },
+    {
+      "id": "topic-087",
+      "title_angle": "The Empire That Fell to a Plague of Rabbits",
+      "category": "Rise and Fall of Empires",
+      "era": "Medieval",
+      "region": "Spain",
+      "hook": "Legend blames rabbits; history blames something worse."
+    },
+    {
+      "id": "topic-088",
+      "title_angle": "The Oak Island Money Pit",
+      "category": "Unsolved Historical Mysteries",
+      "era": "18th century",
+      "region": "Canada",
+      "hook": "Two centuries of digging, booby traps, and no treasure."
+    },
+    {
+      "id": "topic-089",
+      "title_angle": "The Lost City of Helike",
+      "category": "Lost Civilizations",
+      "era": "373 BC",
+      "region": "Greece",
+      "hook": "A Greek city sank in one night, a thousand years before Atlantis tales spread."
+    },
+    {
+      "id": "topic-090",
+      "title_angle": "The Emperor Who Fiddled While Rome Burned",
+      "category": "Forgotten Empires",
+      "era": "1st century AD",
+      "region": "Rome",
+      "hook": "Nero's legend hides a stranger truth."
+    },
+    {
+      "id": "topic-091",
+      "title_angle": "The Village Preserved by Ash and Snow",
+      "category": "Abandoned & Buried Cities",
+      "era": "20th century",
+      "region": "Japan",
+      "hook": "A village buried twice, by volcano and by time."
+    },
+    {
+      "id": "topic-092",
+      "title_angle": "The Fall of the Mughal Empire",
+      "category": "Rise and Fall of Empires",
+      "era": "18th century",
+      "region": "India",
+      "hook": "The richest empire on Earth fragmented in a generation."
+    },
+    {
+      "id": "topic-093",
+      "title_angle": "The Sutton Hoo Ship Burial",
+      "category": "Unsolved Historical Mysteries",
+      "era": "7th century",
+      "region": "England",
+      "hook": "A king's ship buried under a field, found by a widow's gardener."
+    },
+    {
+      "id": "topic-094",
+      "title_angle": "The Terraces of the Cloud People",
+      "category": "Lost Civilizations",
+      "era": "Pre-Columbian",
+      "region": "Peru",
+      "hook": "The Chachapoya built fortresses above the clouds."
+    },
+    {
+      "id": "topic-095",
+      "title_angle": "The Queen Who Poisoned Her Way to Power",
+      "category": "Forgotten Empires",
+      "era": "Ancient Egypt",
+      "region": "Egypt",
+      "hook": "Cleopatra's real story is stranger than the legend."
+    },
+    {
+      "id": "topic-096",
+      "title_angle": "The Town the Dam Drowned",
+      "category": "Abandoned & Buried Cities",
+      "era": "20th century",
+      "region": "USA",
+      "hook": "Old towns sleep beneath America's reservoirs."
+    },
+    {
+      "id": "topic-097",
+      "title_angle": "The Empire That Lost a War to Emus",
+      "category": "Rise and Fall of Empires",
+      "era": "20th century",
+      "region": "Australia",
+      "hook": "In 1932, Australia declared war on birds — and lost."
+    },
+    {
+      "id": "topic-098",
+      "title_angle": "The Lost Treasure of the Knights Templar",
+      "category": "Unsolved Historical Mysteries",
+      "era": "14th century",
+      "region": "France",
+      "hook": "Arrested in one night; their treasure was never found."
+    },
+    {
+      "id": "topic-099",
+      "title_angle": "The City of a Thousand Towers",
+      "category": "Lost Civilizations",
+      "era": "Medieval",
+      "region": "Yemen",
+      "hook": "Shibam's mud-brick skyscrapers rose 500 years ago."
+    },
+    {
+      "id": "topic-100",
+      "title_angle": "The Forgotten Inventor of the Steam Age",
+      "category": "Forgotten Empires",
+      "era": "1st century AD",
+      "region": "Alexandria",
+      "hook": "Hero of Alexandria built steam engines 1,700 years early."
+    },
+    {
+      "id": "topic-101",
+      "title_angle": "The Island the Empire Forgot",
+      "category": "Abandoned & Buried Cities",
+      "era": "20th century",
+      "region": "Scotland",
+      "hook": "St Kilda's last residents asked to be evacuated."
+    },
+    {
+      "id": "topic-102",
+      "title_angle": "The Fall of the Ottoman Sultanate",
+      "category": "Rise and Fall of Empires",
+      "era": "1922",
+      "region": "Turkey",
+      "hook": "The last sultan left by British warship."
+    },
+    {
+      "id": "topic-103",
+      "title_angle": "The Green Children of Woolpit",
+      "category": "Unsolved Historical Mysteries",
+      "era": "12th century",
+      "region": "England",
+      "hook": "Two green children appeared speaking no known language."
+    },
+    {
+      "id": "topic-104",
+      "title_angle": "The Lost Kingdom of Prester John",
+      "category": "Lost Civilizations",
+      "era": "Medieval",
+      "region": "Central Asia",
+      "hook": "A mythical Christian kingdom that explorers chased for centuries."
+    },
+    {
+      "id": "topic-105",
+      "title_angle": "The Empire Built on Pepper and Silk",
+      "category": "Forgotten Empires",
+      "era": "Medieval",
+      "region": "Venice",
+      "hook": "Venice ruled trade with ships, spies, and glass."
+    },
+    {
+      "id": "topic-106",
+      "title_angle": "The City Buried by Its Own Success",
+      "category": "Abandoned & Buried Cities",
+      "era": "Ancient",
+      "region": "Italy",
+      "hook": "Ostia, Rome's port, silted up and vanished."
+    },
+    {
+      "id": "topic-107",
+      "title_angle": "The Collapse of the Soviet Union",
+      "category": "Rise and Fall of Empires",
+      "era": "1991",
+      "region": "Russia",
+      "hook": "A superpower dissolved in a single December."
+    },
+    {
+      "id": "topic-108",
+      "title_angle": "The Dancing Plague of 1518",
+      "category": "Unsolved Historical Mysteries",
+      "era": "16th century",
+      "region": "France",
+      "hook": "People danced until they died, and nobody knows why."
+    },
+    {
+      "id": "topic-109",
+      "title_angle": "The Sunken City of Pavlopetri",
+      "category": "Lost Civilizations",
+      "era": "Bronze Age",
+      "region": "Greece",
+      "hook": "The oldest submerged city on Earth lies off a quiet beach."
+    },
+    {
+      "id": "topic-110",
+      "title_angle": "The Last Viking King of Dublin",
+      "category": "Forgotten Empires",
+      "era": "11th century",
+      "region": "Ireland",
+      "hook": "Norse kings ruled Irish cities for centuries."
+    },
+    {
+      "id": "topic-111",
+      "title_angle": "The Town That Was Moved Brick by Brick",
+      "category": "Abandoned & Buried Cities",
+      "era": "20th century",
+      "region": "Egypt",
+      "hook": "Abu Simbel was cut apart and rebuilt to save it from a lake."
+    },
+    {
+      "id": "topic-112",
+      "title_angle": "The Fall of Babylon",
+      "category": "Rise and Fall of Empires",
+      "era": "539 BC",
+      "region": "Iraq",
+      "hook": "The greatest city of the ancient world fell in one night."
+    },
+    {
+      "id": "topic-113",
+      "title_angle": "The Lost City of Z",
+      "category": "Unsolved Historical Mysteries",
+      "era": "20th century",
+      "region": "Amazon",
+      "hook": "Percy Fawcett vanished searching for a city of gold."
+    },
+    {
+      "id": "topic-114",
+      "title_angle": "The Empire of the Khazars",
+      "category": "Forgotten Empires",
+      "era": "Medieval",
+      "region": "Caspian Steppe",
+      "hook": "A Jewish empire between Byzantium and Islam, erased from memory."
+    },
+    {
+      "id": "topic-115",
+      "title_angle": "The City of Canals the Jungle Reclaimed",
+      "category": "Lost Civilizations",
+      "era": "Medieval",
+      "region": "Sri Lanka",
+      "hook": "Polonnaruwa's stone books and giant Buddhas outlived its kings."
+    }
+  ]
+}
