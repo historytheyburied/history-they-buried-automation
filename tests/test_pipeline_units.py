@@ -505,8 +505,11 @@ class TestRun49329841911Fixes(unittest.TestCase):
         old = _sys.modules.get("faster_whisper")
         _sys.modules["faster_whisper"] = fake
         try:
-            out = qc.whisper_verify("x.wav", "some script words here",
-                                    log=lambda *a: None)
+            from unittest.mock import patch as _patch
+            with _patch.object(qc.subprocess, "check_output",
+                               return_value=b"\x00" * 6400):
+                out = qc.whisper_verify("x.wav", "some script words here",
+                                        log=lambda *a: None)
         finally:
             if old is None:
                 _sys.modules.pop("faster_whisper", None)
@@ -559,3 +562,77 @@ class TestRun49329841911Fixes(unittest.TestCase):
         self.assertLessEqual(llm.package_words(out), 1250)
         self.assertGreaterEqual(llm.package_words(out), 1000)
         self.assertGreaterEqual(len({s["visual_type"] for s in out["scenes"]}), 6)
+
+class TestDuplicateFallbackAndWhisperPin(unittest.TestCase):
+    def test_consecutive_map_fallbacks_not_duplicates(self):
+        # Regression: quota exhausted, map scenes 16-17 identical -> QC fail.
+        from unittest.mock import patch
+        from src import visuals
+        scenes = []
+        for i in range(40):
+            vt = "map" if i in (16, 17) else "establishing"
+            scenes.append({"visual_type": vt,
+                           "on_screen_text": "Kolmanskop" if vt == "map" else f"Scene {i}",
+                           "narration": "sand buried the town",
+                           "image_prompt": "desert town"})
+        pkg = {"topic": dict(TOPIC, id="topic-002"), "scenes": scenes}
+        with tempfile.TemporaryDirectory() as td, \
+             patch.object(visuals, "wikimedia_image", return_value=None), \
+             patch.object(visuals, "cloudflare_image", return_value=False), \
+             patch.object(visuals, "horde_image", return_value=False), \
+             patch.object(visuals, "enhancement_hooks", return_value=[]):
+            paths, _, srcs = visuals.build_scene_visuals(
+                pkg, Path(td), CFG, mock=False, log=lambda *a: None)
+            self.assertEqual(scenes[16]["visual_type"], "map")
+            self.assertEqual(scenes[17]["visual_type"], "map")
+            self.assertEqual(visuals.consecutive_duplicates(paths), [])
+
+    def test_whisper_verify_samples_and_never_raises(self):
+        # metadata_errors crash came from passing a file path (PyAV decode).
+        # Verify samples are passed, generator failure + None script are safe.
+        import sys as _sys, types
+        from unittest.mock import patch, MagicMock
+        from src import qc
+        seen = {}
+        fake = types.ModuleType("faster_whisper")
+        class FakeModel:
+            def __init__(self, *a, **k): pass
+            def transcribe(self, audio, language=None):
+                seen["type"] = type(audio).__name__
+                def gen():
+                    raise TypeError("open() got an unexpected keyword "
+                                    "argument 'metadata_errors'")
+                    yield
+                return gen(), None
+        fake.WhisperModel = FakeModel
+        old = _sys.modules.get("faster_whisper")
+        _sys.modules["faster_whisper"] = fake
+        try:
+            with patch.object(qc.subprocess, "check_output",
+                              return_value=b"\x00" * 6400):
+                out = qc.whisper_verify("x.wav", None, log=lambda *a: None)
+        finally:
+            if old is None:
+                _sys.modules.pop("faster_whisper", None)
+            else:
+                _sys.modules["faster_whisper"] = old
+        self.assertTrue(out["skipped"])
+        self.assertIn("metadata_errors", out["error"])
+        self.assertNotEqual(seen.get("type"), "str")  # samples, not a path
+
+    def test_pyav_pin_and_openrouter_timeout(self):
+        root = Path(__file__).resolve().parent.parent
+        req = (root / "requirements.txt").read_text()
+        self.assertIn("av>=17.1,<19", req)
+        self.assertIn("faster-whisper>=1.0,<1.3", req)
+        from unittest.mock import patch, MagicMock
+        from src import llm
+        resp = MagicMock(status_code=200)
+        resp.json.return_value = {"choices": [{"message": {"content": "ok"}}]}
+        with patch.object(llm.requests, "post", return_value=resp) as post:
+            self.assertEqual(
+                llm._openai_compat("p", "https://openrouter.ai/x", "k", "m"),
+                "ok")
+        timeout = post.call_args.kwargs["timeout"]
+        read = timeout[1] if isinstance(timeout, tuple) else timeout
+        self.assertLessEqual(read, 240)

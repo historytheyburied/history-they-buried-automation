@@ -111,10 +111,15 @@ def _gemini(prompt, cfg, model=None):
         raise RuntimeError(f"gemini {model} returned empty text")
     return text
 
+# Fail fast to the next model: an empty OpenRouter attempt once held a
+# run for 19 minutes. (connect, read) timeouts, 240s read ceiling.
+OPENAI_COMPAT_TIMEOUT = (10, 240)
+
 def _openai_compat(prompt, url, key, model):
     r = requests.post(url, headers={"Authorization": f"Bearer {key.strip()}"},
                       json={"model": model, "temperature": 0.8,
-                            "messages": [{"role": "user", "content": prompt}]}, timeout=180)
+                            "messages": [{"role": "user", "content": prompt}]},
+                      timeout=OPENAI_COMPAT_TIMEOUT)
     if r.status_code != 200:
         raise RuntimeError(f"{model} HTTP {r.status_code}: {_err_body(r)}")
     data = r.json()

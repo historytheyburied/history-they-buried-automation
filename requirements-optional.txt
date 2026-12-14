@@ -1,7 +1,10 @@
 # Heavy / optional quality upgrades. The pipeline runs without these and logs what it skipped.
 kokoro>=0.9
 soundfile>=0.12
-faster-whisper>=1.0
+# faster-whisper 1.2.1 passes metadata_errors to PyAV av.open(),
+# removed in PyAV 19 -> pin av<19 until a fixed release ships.
+faster-whisper>=1.0,<1.3
+av>=17.1,<19
 rembg>=2.0
 # Real-ESRGAN and Depth Anything V2 are intentionally NOT pinned here: install
 # from their official repos only after checking model licences (Depth Anything

@@ -121,21 +121,37 @@ def run_qc(path, work_dir, mock=False, log=print, scene_images=None,
     return report
 
 def whisper_verify(audio_path, script_text, log=print):
-    """Optional faster-whisper transcript check. NEVER raises: on run
-    49329841911 a huggingface_hub version clash inside model download
-    (open() got an unexpected keyword argument 'metadata_errors')
-    crashed the pipeline AFTER QC, masking the real QC errors. Any
-    failure here is a skipped check, reported honestly."""
+    """Optional faster-whisper transcript check. NEVER raises.
+
+    Root cause of 'open() got an unexpected keyword argument
+    metadata_errors': faster-whisper 1.2.1 passes metadata_errors to
+    PyAV av.open(), removed in PyAV 19 (requirements pin av<19). Passing
+    a file path triggers that decode path, so decode with ffmpeg and
+    hand faster-whisper raw samples instead -- immune to the clash.
+    Any failure is a skipped check, reported honestly, never masking QC.
+    """
+    def _log(msg):
+        try:
+            log(msg)
+        except Exception:
+            pass
     try:
+        import numpy as np
+        raw = subprocess.check_output(
+            ["ffmpeg", "-v", "error", "-i", str(audio_path),
+             "-ar", "16000", "-ac", "1", "-f", "f32le", "-"],
+            timeout=300)
+        audio = np.frombuffer(raw, dtype=np.float32)
         from faster_whisper import WhisperModel
         model = WhisperModel("base", device="cpu", compute_type="int8")
-        segments, _ = model.transcribe(str(audio_path), language="en")
-        heard = " ".join(s.text for s in segments).lower()
+        segments, _ = model.transcribe(audio, language="en")
+        heard = " ".join(seg.text for seg in segments).lower()
+        words = [w for w in re.findall(r"[a-z]+", (script_text or "").lower())
+                 if len(w) > 3]
+        hit = sum(1 for w in words if w in heard)
+        ratio = hit / max(len(words), 1)
     except Exception as e:  # noqa: BLE001 - optional check, never fatal
-        log(f"[qc] transcript verification skipped: {e}")
+        _log(f"[qc] transcript verification skipped: {e}")
         return {"skipped": True, "error": str(e)[:300]}
-    words = [w for w in re.findall(r"[a-z]+", script_text.lower()) if len(w) > 3]
-    hit = sum(1 for w in words if w in heard)
-    ratio = hit / max(len(words), 1)
-    log(f"[qc] transcript word match ratio: {ratio:.2f}")
+    _log(f"[qc] transcript word match ratio: {ratio:.2f}")
     return {"skipped": False, "match_ratio": ratio}

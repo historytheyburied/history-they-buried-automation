@@ -47,6 +47,38 @@ def _wrap_center(d, text, font, cx, cy, fill=(245,235,214), width=26, spacing=14
         y += d.textbbox((0,0), l, font=font)[3] + spacing
     return y
 
+
+def _force_variation(img, seed, strength=0):
+    """Deterministic per-scene visual variation (seeded by scene index/title):
+    corner glow, diagonal band and inset border whose position/colour/alpha
+    depend on the seed, so two fallback cards with identical layout/text
+    still differ in average-hash. Strength escalates on regeneration."""
+    rnd = random.Random(seed * 31 + strength * 101)
+    overlay = Image.new("RGBA", (W, H), (0, 0, 0, 0))
+    d = ImageDraw.Draw(overlay)
+    accents = [(216,164,72),(160,40,30),(52,110,120),(120,84,160),(70,130,80)]
+    accent = accents[seed % len(accents)]
+    alpha = min(115 + strength * 45, 240)
+    corner = seed % 4
+    cx = 0 if corner % 2 == 0 else W
+    cy = 0 if corner < 2 else H
+    r = 520 + (seed % 5) * 90 + strength * 60
+    d.ellipse([cx - r, cy - r, cx + r, cy + r], fill=accent + (alpha,))
+    # diagonal band, seeded side/offset
+    off = rnd.randint(-300, 300)
+    bw = 90 + strength * 70
+    if seed % 2:
+        d.polygon([(off, H), (off + bw, H), (off + bw + 700, 0), (off + 700, 0)],
+                  fill=accent + (min(alpha, 150),))
+    else:
+        d.polygon([(W - off, H), (W - off - bw, H),
+                   (W - off - bw - 700, 0), (W - off - 700, 0)],
+                  fill=(10, 8, 14, min(alpha, 170)))
+    inset = 18 + (seed % 4) * 14
+    d.rectangle([inset, inset, W - inset, H - inset],
+                outline=accent + (min(alpha + 40, 255),), width=6 + strength * 4)
+    return Image.alpha_composite(img.convert("RGBA"), overlay).convert("RGB")
+
 def pillow_card(scene, seed, topic=None):
     """Locally generated visual so scene types genuinely mix without any API."""
     img = _gradient(seed); d = ImageDraw.Draw(img, "RGBA")
@@ -57,21 +89,50 @@ def pillow_card(scene, seed, topic=None):
         # Schematic route card: NO letters/labels invented; place name comes
         # from the lower-third. Card content stays above y=760 (safe zone:
         # lower-third sits at y=800-880, captions below that).
-        d.rounded_rectangle([260,110,1660,760], 28, fill=(238,226,196,235), outline=(120,84,40), width=6)
-        pts = [(420,640),(700,470),(980,540),(1240,350),(1500,240)]
-        d.line(pts, fill=(160,40,30), width=8)
+        mx, my = rnd.randint(-70, 70), rnd.randint(-35, 35)
+        # Wide luminance spread: a uniformly light card makes every
+        # consecutive map average-hash-identical regardless of pins.
+        parchment = [(238,226,196),(96,74,48),(168,138,92),(58,54,72),
+                     (214,190,150),(120,88,60)][seed % 6]
+        d.rounded_rectangle([260+mx,110+my,1660+mx,760+my], 28,
+                            fill=parchment+(235,), outline=(120,84,40), width=6)
+        # seeded landmass blobs + texture so consecutive maps never match
+        for _ in range(rnd.randint(4, 7)):
+            bx, by = rnd.randint(340, 1500), rnd.randint(180, 640)
+            br = rnd.randint(90, 260)
+            d.ellipse([bx-br, by-br//2, bx+br, by+br//2],
+                      fill=(196,172,120,170))
+        # seeded route: pin subset/count/positions vary per scene
+        n_pins = rnd.randint(3, 6)
+        xs = sorted(rnd.sample(range(400, 1540, 40), n_pins))
+        pts = [(x+mx, rnd.randint(230, 640)+my) for x in xs]
+        route = [(160,40,30),(140,30,60),(30,80,110),(110,60,20)][seed % 4]
+        d.line(pts, fill=route, width=rnd.choice([7, 8, 10]))
+        pin_r = rnd.choice([18, 22, 27])
         for (x,y) in pts:
-            d.ellipse([x-22,y-22,x+22,y+22], fill=(160,40,30), outline=(255,255,255), width=4)
-        for _ in range(26):
+            d.ellipse([x-pin_r,y-pin_r,x+pin_r,y+pin_r], fill=route,
+                      outline=(255,255,255), width=4)
+        for _ in range(rnd.randint(16, 40)):
             x,y = rnd.randint(320,1600), rnd.randint(170,700)
-            d.line([(x,y),(x+rnd.randint(30,130),y)], fill=(170,150,110), width=3)
-        _wrap_center(d, label, _font(56, serif=True), W//2, 700, fill=(90,60,25), width=34)
+            d.line([(x,y),(x+rnd.randint(30,130),y+rnd.randint(-24,24))],
+                   fill=(170,150,110), width=3)
+        # compass rose, seeded corner
+        ccx, ccy = rnd.choice([(380,230),(1540,230),(380,640),(1540,640)])
+        for ang in range(0, 360, 45):
+            ex = ccx + int(52*math.cos(math.radians(ang)))
+            ey = ccy + int(52*math.sin(math.radians(ang)))
+            d.line([(ccx,ccy),(ex,ey)], fill=(120,84,40), width=4)
+        lum = sum(parchment) / 3
+        _wrap_center(d, label, _font(rnd.choice([50,56,62]), serif=True),
+                     W//2+mx//2, 700+my//2,
+                     fill=(90,60,25) if lum > 140 else (245,235,214), width=34)
     elif vt == "timeline":
         dates = timeline_dates(scene, topic)
         if len(dates) < 2:
             # No reliable dates from topic/script: never invent a span.
-            d.rounded_rectangle([300,220,1620,740], 36, fill=(8,8,12,168), outline=(216,164,72), width=4)
-            _wrap_center(d, label, _font(80, serif=True), W//2, 480, width=24)
+            jx, jy = rnd.randint(-90,90), rnd.randint(-50,50)
+            d.rounded_rectangle([300+jx,220+jy,1620+jx,740+jy], 36, fill=(8,8,12,168), outline=(216,164,72), width=4)
+            _wrap_center(d, label, _font(80, serif=True), W//2+jx//2, 480+jy//2, width=24)
         else:
             _wrap_center(d, label, _font(80, serif=True), W//2, 300, width=30)
             d.line([(220,560),(1700,560)], fill=(255,214,130), width=10)
@@ -83,13 +144,14 @@ def pillow_card(scene, seed, topic=None):
     elif vt in ("chart", "diagram"):
         # BANNED: numeric charts with unsourced values / A-E points. Any such
         # scene reaching here renders as a plain illustrated card, no numbers.
-        _wrap_center(d, label, _font(72, serif=True), W//2, 180, fill=(255,226,170), width=34)
+        _wrap_center(d, label, _font(72, serif=True), W//2+rnd.randint(-120,120), 180+rnd.randint(-40,90), fill=(255,226,170), width=34)
     elif vt in ("quote", "chapter"):
-        d.rounded_rectangle([300,220,1620,740], 36, fill=(8,8,12,168), outline=(216,164,72), width=4)
-        _wrap_center(d, label, _font(92 if vt=="chapter" else 76, serif=True), W//2, 480, width=24)
+        jx, jy = rnd.randint(-90,90), rnd.randint(-50,50)
+        d.rounded_rectangle([300+jx,220+jy,1620+jx,740+jy], 36, fill=(8,8,12,168), outline=(216,164,72), width=4)
+        _wrap_center(d, label, _font(92 if vt=="chapter" else 76, serif=True), W//2+jx//2, 480+jy//2, width=24)
     else:  # establishing / portrait / artefact / diagram fallback illustration
-        _wrap_center(d, label, _font(72, serif=True), W//2, 180, fill=(255,226,170), width=34)
-    return img
+        _wrap_center(d, label, _font(72, serif=True), W//2+rnd.randint(-120,120), 180+rnd.randint(-40,90), fill=(255,226,170), width=34)
+    return _force_variation(img, seed)
 
 
 # ---- scene normalisation: ban charts, cap cards, real timeline dates ----
@@ -394,17 +456,32 @@ def build_scene_visuals(pkg, out_dir, cfg, mock=False, log=print):
     prev_fp = None
     for i, scene in enumerate(pkg["scenes"]):
         dest = out_dir / f"scene-{i:02d}.jpg"
-        seed = int(hashlib.md5((pkg["topic"]["id"]+str(i)).encode()).hexdigest()[:6], 16)
+        # Seed by scene index + title/label + type: consecutive fallback
+        # cards (e.g. two maps when Cloudflare quota is exhausted) must
+        # never render identically.
+        seed_src = "|".join([pkg["topic"]["id"], str(i),
+                             scene.get("visual_type", ""),
+                             scene.get("on_screen_text", ""),
+                             scene.get("image_prompt", "")])
+        seed = int(hashlib.md5(seed_src.encode()).hexdigest()[:8], 16)
         used = None
-        for attempt in range(3):
+        first_used = None
+        # Duplicate-regeneration applies to EVERY path, fallback included:
+        # remote retry once with a varied prompt, then seeded pillow
+        # variations with escalating strength until pHash differs.
+        for attempt in range(6):
             prompt = scene_prompt(scene)
             if attempt:
                 prompt += f", different camera angle and composition, variation {attempt}"
+            varied_seed = seed + attempt * 1000003
             if scene.get("visual_type") in CARD_TYPES or mock:
-                _save(pillow_card(scene, seed + attempt * 999, topic=pkg.get("topic")), dest)
+                img = pillow_card(scene, varied_seed, topic=pkg.get("topic"))
+                if attempt:
+                    img = _force_variation(img, varied_seed, strength=attempt)
+                _save(img, dest)
                 used = "pillow-card"
-            else:
-                attr = wikimedia_image(prompt, dest, log) if attempt == 0 else None
+            elif attempt == 0:
+                attr = wikimedia_image(prompt, dest, log)
                 if attr:
                     attributions.append(attr); used = "wikimedia"
                 elif cloudflare_image(prompt, dest, cfg, log):
@@ -412,15 +489,36 @@ def build_scene_visuals(pkg, out_dir, cfg, mock=False, log=print):
                 elif horde_image(prompt, dest, log):
                     used = "ai-horde"
                 else:
-                    _save(pillow_card(scene, seed + attempt * 999, topic=pkg.get("topic")), dest)
+                    _save(pillow_card(scene, varied_seed, topic=pkg.get("topic")), dest)
                     used = "pillow-fallback"
+            elif attempt == 1 and first_used in ("wikimedia", "cloudflare-flux", "ai-horde") \
+                    and not _CF_EXHAUSTED and cloudflare_image(prompt, dest, cfg, log):
+                used = "cloudflare-flux"
+            else:
+                img = pillow_card(scene, varied_seed, topic=pkg.get("topic"))
+                img = _force_variation(img, varied_seed, strength=attempt)
+                _save(img, dest)
+                used = "pillow-fallback"
+            if first_used is None:
+                first_used = used
             fp = image_fingerprint(dest)
             if prev_fp is None or not fingerprints_match(prev_fp, fp):
                 break
             log(f"[visuals] scene {i}: consecutive duplicate detected, regenerating (attempt {attempt+1})")
             if attributions and used == "wikimedia":
                 attributions.pop()
-        prev_fp = image_fingerprint(dest)
+        # Last-resort guarantee: escalating seeded overlay until the
+        # fingerprint differs from the previous scene. QC gate stays.
+        fp = image_fingerprint(dest)
+        extra = 0
+        while prev_fp is not None and fingerprints_match(prev_fp, fp) and extra < 12:
+            img = _force_variation(Image.open(dest), seed + extra * 7919,
+                                   strength=3 + extra)
+            _save(img, dest)
+            fp = image_fingerprint(dest)
+            extra += 1
+            log(f"[visuals] scene {i}: forced variation {extra} to break duplicate")
+        prev_fp = fp
         enhancement_hooks(dest, log)
         paths.append(dest); sources_used.append(used)
         log(f"[visuals] scene {i}: {used}")
