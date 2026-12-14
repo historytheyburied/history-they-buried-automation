@@ -19,7 +19,7 @@ def contact_sheet(path, dest, frames=12):
                    check=False)
     return dest if Path(dest).exists() else None
 
-def run_qc(path, work_dir, mock=False, log=print):
+def run_qc(path, work_dir, mock=False, log=print, scene_images=None):
     info = probe(path)
     v = next((s for s in info["streams"] if s["codec_type"]=="video"), {})
     a = next((s for s in info["streams"] if s["codec_type"]=="audio"), {})
@@ -54,8 +54,20 @@ def run_qc(path, work_dir, mock=False, log=print):
         errors.append(f"too many black segments: {report['black_segments']}")
     if report["long_silences"] > 3 and not mock:
         errors.append(f"too many long silences: {report['long_silences']}")
-    if report["integrated_lufs"] is not None and report["integrated_lufs"] < -30:
-        errors.append(f"audio too quiet: {report['integrated_lufs']} LUFS")
+    lufs = report["integrated_lufs"]
+    if lufs is None:
+        if not mock:
+            errors.append("loudness could not be measured")
+    elif not (-15.5 <= lufs <= -12.5):
+        # Target -14 LUFS (YouTube normalisation point).
+        (errors if not mock else report.setdefault("warnings", [])).append(
+            f"loudness {lufs} LUFS outside -15.5..-12.5 (target -14)")
+    if scene_images:
+        from .visuals import consecutive_duplicates
+        dups = consecutive_duplicates(scene_images)
+        report["consecutive_duplicate_scenes"] = dups
+        if dups:
+            errors.append(f"consecutive duplicate visuals at scenes {dups}")
     report["errors"] = errors
     report["passed"] = not errors
     log(f"[qc] {'PASS' if report['passed'] else 'FAIL'} {report}")

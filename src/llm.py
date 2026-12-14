@@ -17,18 +17,36 @@ Rules:
 - NEVER invent facts, dates, quotes, statistics, or sources. Separate confirmed facts
   from theories/legends IN the narration ("historians believe...", "legend says...").
 - 32-48 scenes. Each scene: narration (2-4 sentences), visual_type (mix of:
-  establishing, map, timeline, portrait, artefact, diagram, chart, quote, chapter),
-  image_prompt (cinematic, no text in image, historically plausible), on_screen_text
-  (short name/place/date card), animation (zoom_in, zoom_out, pan_left, pan_right),
+  establishing, map, timeline, portrait, artefact, quote, chapter).
+  NEVER use chart or diagram scenes and never invent statistics or numbers for
+  visuals. Card scenes (map, timeline, quote, chapter) total AT MOST 8 scenes;
+  all other scenes are cinematic visuals. Timeline scenes must include
+  timeline_dates: 2-5 date labels (e.g. "1200 BC") that are stated in the
+  narration itself. Map image_prompts must say: unlabeled map, no text, no
+  letters, no place names in the image.
+  image_prompt (cinematic, absolutely no text/letters/labels in image,
+  historically plausible), on_screen_text (short name/place/date card),
+  animation (zoom_in, zoom_out, pan_left, pan_right),
   transition (crossfade or dip), sfx (wind, sea, crowd, drums, bells, paper, footsteps, none).
 - chapters: 5-7 chapter titles in order.
 - sources: 3-6 real, named sources (books, museums, universities, encyclopedias).
-- seo: title (curiosity + searchable keywords, no lies, <=95 chars), hook_summary
-  (2 sentences), tags (12-15), thumbnail_text (2-5 bold words, NOT repeating the title).
+- seo: title (natural curiosity hook a human would click, e.g. "Who Burned the
+  Palaces? The Bronze Age Collapse, c. 1200 BC"; mystery framing is welcome,
+  but do not state as fact anything the narration calls unknown; NOT a
+  keyword-stuffed list; <=90 chars), hook_summary (2 sentences, accurate, no
+  false certainty), tags (12-15, keywords live here and in the description),
+  thumbnail_question (2-4 shocking words, usually a question, e.g.
+  "WHO BURNED THEM?"), thumbnail_context (one short shocking context line,
+  e.g. "THE EMPIRE THAT VANISHED IN ONE NIGHT"), thumbnail_era (short era
+  badge, e.g. "c. 1200 BC"), thumbnail_variants (3 objects with question,
+  context, era: three different shocking phrasings), thumbnail_text (same as
+  thumbnail_question, legacy field).
 
 JSON shape:
 {{"chapters":["..."],"sources":["..."],"seo":{{"title":"...","hook_summary":"...",
-"tags":["..."],"thumbnail_text":"..."}},
+"tags":["..."],"thumbnail_question":"...","thumbnail_context":"...",
+"thumbnail_era":"...","thumbnail_variants":[{{"question":"...","context":"...","era":"..."}}],
+"thumbnail_text":"..."}},
 "scenes":[{{"narration":"...","visual_type":"establishing","image_prompt":"...",
 "on_screen_text":"...","animation":"zoom_in","transition":"crossfade","sfx":"wind"}}]}}"""
 

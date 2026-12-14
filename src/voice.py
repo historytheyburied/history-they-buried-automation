@@ -103,3 +103,26 @@ def concat_wavs(paths, dest):
     subprocess.run(["ffmpeg","-y","-v","error",*inputs,"-filter_complex","".join(filt),
                     "-map","[out]","-ar","24000","-ac","1",str(dest)], check=True)
     return dest
+
+
+ALLOWED_REAL_VOICES = ("kokoro:", "edge-tts:", "gtts:")
+
+def narration_gate(voice_used, durations, scenes, mock=False):
+    """Real runs must FAIL without real narration. Placeholder/mock/espeak
+    voice, missing audio, or implausibly short narration = hard failure."""
+    if mock:
+        return True
+    v = (voice_used or "").lower()
+    if not v or "mock" in v or "placeholder" in v or "espeak" in v:
+        raise RuntimeError(f"Narration gate: unacceptable voice for real run: {voice_used!r}")
+    if not v.startswith(ALLOWED_REAL_VOICES):
+        raise RuntimeError(f"Narration gate: unknown voice provider: {voice_used!r}")
+    if not durations or any(d < 0.8 for d in durations):
+        raise RuntimeError("Narration gate: missing/short scene narration")
+    words = sum(len(s.get("narration", "").split()) for s in scenes)
+    total = sum(durations)
+    # >205 wpm sustained is not real documentary narration.
+    if words and total < words / 3.4:
+        raise RuntimeError(
+            f"Narration gate: {total:.0f}s for {words} words is implausibly short")
+    return True

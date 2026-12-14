@@ -10,11 +10,17 @@ def lower_third_png(text, dest):
     img = Image.new("RGBA", (W, H), (0, 0, 0, 0))
     if text:
         d = ImageDraw.Draw(img)
-        f = ImageFont.truetype(font_path(), 46)
+        # Safe zone: card titles end by y=760, lower-third y=800-880,
+        # captions sit below y=950. Nothing overlaps.
+        size = 44
+        f = ImageFont.truetype(font_path(), size)
+        while d.textlength(text, font=f) > W - 260 and size > 28:
+            size -= 4
+            f = ImageFont.truetype(font_path(), size)
         tw = d.textlength(text, font=f)
-        d.rounded_rectangle([64, H-230, 64+tw+56, H-150], 14, fill=(6,6,10,190))
-        d.rectangle([64, H-230, 78, H-150], fill=(216,164,72,255))
-        d.text((104, H-214), text, font=f, fill=(245,235,214,255))
+        d.rounded_rectangle([64, H-280, 64+tw+56, H-200], 14, fill=(6,6,10,190))
+        d.rectangle([64, H-280, 78, H-200], fill=(216,164,72,255))
+        d.text((104, H-262), text, font=f, fill=(245,235,214,255))
     img.save(dest)
     return dest
 

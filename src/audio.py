@@ -29,14 +29,14 @@ def mix_audio(narration, bed, dest, sfx_events=None):
     for path, _ in sfx_events:
         inputs += ["-i", str(path)]
     parts = ["[1:a][0:a]sidechaincompress=threshold=0.02:ratio=8:attack=80:release=600[duck]",
-             "[0:a][duck]amix=inputs=2:duration=first:dropout_transition=0[mix]"]
+             "[0:a][duck]amix=inputs=2:duration=first:dropout_transition=0:normalize=0[mix]"]
     labels = ["[mix]"]
     for j, (_, at) in enumerate(sfx_events):
         ms = int(at * 1000)
         parts.append(f"[{j+2}:a]adelay={ms}|{ms}[sfx{j}]")
         labels.append(f"[sfx{j}]")
     parts.append("".join(labels) +
-                 f"amix=inputs={len(labels)}:duration=first:dropout_transition=0,"
+                 f"amix=inputs={len(labels)}:duration=first:dropout_transition=0:normalize=0,"
                  "loudnorm=I=-14:TP=-1.5:LRA=11[out]")
     subprocess.run(["ffmpeg","-y","-v","error",*inputs,"-filter_complex",";".join(parts),
                     "-map","[out]","-ar","48000","-ac","2",str(dest)], check=True)

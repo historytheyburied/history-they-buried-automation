@@ -16,7 +16,8 @@ def mock_package(topic):
         {"narration": "Then the river changed course. Within one generation, the fields "
                       "cracked, the wells failed, and the markets went silent.",
          "visual_type": "timeline", "image_prompt": "river drying timeline",
-         "on_screen_text": "The river moves", "animation": "zoom_out",
+         "on_screen_text": "The river moves", "timeline_dates": ["1200 BC", "1150 BC"],
+         "animation": "zoom_out",
          "transition": "dip", "sfx": "wind"},
         {"narration": "Legend says a curse emptied the streets in a single night. The "
                       "evidence says something slower, and far more human.",
@@ -25,7 +26,7 @@ def mock_package(topic):
          "transition": "crossfade", "sfx": "bells"},
         {"narration": "Excavators found coins dated decades after the supposed fall, proof "
                       "that families stayed, adapted, and only slowly drifted away.",
-         "visual_type": "chart", "image_prompt": "population decline chart",
+         "visual_type": "artefact", "image_prompt": "ancient coins and pottery shards in excavated soil",
          "on_screen_text": "A slow goodbye", "animation": "zoom_in",
          "transition": "crossfade", "sfx": "none"},
         {"narration": "Today the ruins remind us that empires rarely die in a day. They "
@@ -42,6 +43,13 @@ def mock_package(topic):
         "seo": {"title": "MOCK: The City the Desert Swallowed",
                 "hook_summary": "A mock documentary package used only to smoke-test the pipeline offline.",
                 "tags": ["history documentary", "mock test"],
-                "thumbnail_text": "BURIED CITY FOUND"},
+                "thumbnail_question": "WHERE DID THEY GO?",
+                "thumbnail_context": "THE CITY THE DESERT SWALLOWED",
+                "thumbnail_era": "c. 1200 BC",
+                "thumbnail_variants": [
+                    {"question": "WHERE DID THEY GO?", "context": "THE CITY THE DESERT SWALLOWED", "era": "c. 1200 BC"},
+                    {"question": "WHO BURIED IT?", "context": "EMPTY STREETS, NO ANSWERS", "era": "c. 1200 BC"},
+                    {"question": "VANISHED IN ONE NIGHT?", "context": "LEGEND OR EVIDENCE?", "era": "c. 1200 BC"}],
+                "thumbnail_text": "WHERE DID THEY GO?"},
         "scenes": scenes,
     }

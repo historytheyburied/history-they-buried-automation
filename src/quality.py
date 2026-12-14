@@ -38,15 +38,27 @@ def script_gates(pkg, config, mock=False):
     if len(types) < 4:
         errors.append(f"visual variety too low: only {sorted(types)}")
     for i, s in enumerate(scenes):
-        if not s.get("image_prompt") and s.get("visual_type") not in ("map", "timeline", "chart", "quote", "chapter"):
+        if not s.get("image_prompt") and s.get("visual_type") not in ("map", "timeline", "quote", "chapter"):
             errors.append(f"scene {i} has no image prompt")
         if not s.get("on_screen_text"):
             warnings.append(f"scene {i} has no on-screen text")
+    # Visual rules from the real-test defects: no invented numeric charts,
+    # Pillow cards capped (pipeline normalizes first; this is the hard gate).
+    banned = [i for i, s in enumerate(scenes) if s.get("visual_type") in ("chart", "diagram")]
+    if banned:
+        errors.append(f"banned chart/diagram scenes present: {banned}")
+    cards = [s for s in scenes if s.get("visual_type") in ("map", "timeline", "quote", "chapter")]
+    cap = max(2, min(8, round(len(scenes) * 0.2))) if scenes else 8
+    if len(cards) > cap and not mock:
+        errors.append(f"too many card scenes: {len(cards)} > cap {cap}")
     seo = pkg.get("seo", {})
     if not seo.get("title"):
         errors.append("SEO title missing")
-    if not (2 <= len((seo.get("thumbnail_text") or "").split()) <= 5):
-        errors.append("thumbnail_text must be 2-5 words")
+    elif len(seo["title"]) > 95:
+        warnings.append("title long / possibly keyword-stuffed")
+    question = seo.get("thumbnail_question") or seo.get("thumbnail_text") or ""
+    if not (2 <= len(question.split()) <= 4):
+        errors.append("thumbnail_question must be 2-4 shocking words")
     if errors:
         raise QualityGateError("; ".join(errors))
     return warnings

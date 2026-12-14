@@ -40,6 +40,7 @@ def run(mode="test", slot="noon", mock=False, no_upload=False, output_dir=None,
     log(f"[pipeline] mode={mode} slot={slot} mock={mock} topic={topic['id']} {topic['title_angle']}")
 
     pkg = mockdata.mock_package(topic) if mock else llm.generate_package(topic, cfg, log)
+    visuals.normalize_scenes(pkg, log=log)  # ban charts, cap cards (hard gate next)
     warnings = script_gates(pkg, cfg, mock=mock)
     for w in warnings:
         log(f"[quality] warning: {w}")
@@ -52,6 +53,7 @@ def run(mode="test", slot="noon", mock=False, no_upload=False, output_dir=None,
         pkg, out / "scenes", cfg, mock=mock, log=log)
     voice_paths, durations, voice_used = voice.synthesize_scenes(
         pkg["scenes"], out / "voice", cfg, mock=mock, log=log)
+    voice.narration_gate(voice_used, durations, pkg["scenes"], mock=mock)
     narration = voice.concat_wavs(voice_paths, out / "narration.wav")
     total = sum(durations)
 
@@ -71,12 +73,16 @@ def run(mode="test", slot="noon", mock=False, no_upload=False, output_dir=None,
 
     video = render.render_video(images, pkg["scenes"], durations, mixed, ass_path,
                                 out / "video.mp4", out / "clips", log=log)
-    thumbs = thumbnail.make_variants(images[0], pkg["seo"]["thumbnail_text"],
-                                     out / "thumbnails", count=3 if mode == "test" else 1)
+    thumb_base, thumb_source = visuals.build_thumbnail_base(
+        pkg, out / "thumbnails", cfg, images, mock=mock, log=log)
+    thumbs = thumbnail.make_variants(thumb_base, pkg, out / "thumbnails",
+                                     count=3 if mode == "test" else 1)
+    for th in thumbs:
+        th["base_source"] = thumb_source
     for th in thumbs:
         log(f"[thumbnail] {th}")
 
-    report = qc.run_qc(video, out, mock=mock, log=log)
+    report = qc.run_qc(video, out, mock=mock, log=log, scene_images=images)
     report["voice_used"] = voice_used
     report["visual_sources"] = visual_sources
     report["thumbnails"] = thumbs

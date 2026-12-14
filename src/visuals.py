@@ -1,4 +1,4 @@
-import hashlib, io, math, os, random, textwrap, time
+import hashlib, io, math, os, random, re, textwrap, time
 from pathlib import Path
 import requests
 from PIL import Image, ImageDraw, ImageFilter, ImageFont
@@ -14,16 +14,18 @@ def _font(size, serif=False):
 def _gradient(seed):
     rnd = random.Random(seed)
     top, bottom = PALETTES[seed % len(PALETTES)]
-    img = Image.new("RGB", (W, H))
-    d = ImageDraw.Draw(img)
-    for y in range(H):
-        t = y / H
-        d.line([(0, y), (W, y)], fill=tuple(int(top[i] + (bottom[i]-top[i]) * t) for i in range(3)))
+    # Build the gradient small and upscale: same look, far faster on CPU.
+    small = Image.new("RGB", (4, 270))
+    sd = ImageDraw.Draw(small)
+    for y in range(270):
+        t = y / 270
+        sd.line([(0, y), (4, y)], fill=tuple(int(top[i] + (bottom[i]-top[i]) * t) for i in range(3)))
+    img = small.resize((W, H), Image.BILINEAR)
     # sun/moon glow + silhouetted ruins skyline
     cx, cy = rnd.randint(350, 1570), rnd.randint(220, 420)
     glow = Image.new("RGBA", (W, H), (0, 0, 0, 0)); gd = ImageDraw.Draw(glow)
     gd.ellipse([cx-260, cy-260, cx+260, cy+260], fill=(255, 190, 90, 90))
-    img = Image.alpha_composite(img.convert("RGBA"), glow.filter(ImageFilter.GaussianBlur(90))).convert("RGB")
+    img = Image.alpha_composite(img.convert("RGBA"), glow.resize((480,270)).filter(ImageFilter.GaussianBlur(24)).resize((W,H))).convert("RGB")
     d = ImageDraw.Draw(img)
     d.ellipse([cx-70, cy-70, cx+70, cy+70], fill=(255, 214, 130))
     x = 0
@@ -45,44 +47,151 @@ def _wrap_center(d, text, font, cx, cy, fill=(245,235,214), width=26, spacing=14
         y += d.textbbox((0,0), l, font=font)[3] + spacing
     return y
 
-def pillow_card(scene, seed):
+def pillow_card(scene, seed, topic=None):
     """Locally generated visual so scene types genuinely mix without any API."""
     img = _gradient(seed); d = ImageDraw.Draw(img, "RGBA")
     vt = scene.get("visual_type", "establishing")
     label = scene.get("on_screen_text") or ""
     rnd = random.Random(seed * 7 + 3)
     if vt == "map":
-        d.rounded_rectangle([260,140,1660,940], 28, fill=(238,226,196,235), outline=(120,84,40), width=6)
-        pts = [(420,760),(700,560),(980,640),(1240,420),(1500,300)]
+        # Schematic route card: NO letters/labels invented; place name comes
+        # from the lower-third. Card content stays above y=760 (safe zone:
+        # lower-third sits at y=800-880, captions below that).
+        d.rounded_rectangle([260,110,1660,760], 28, fill=(238,226,196,235), outline=(120,84,40), width=6)
+        pts = [(420,640),(700,470),(980,540),(1240,350),(1500,240)]
         d.line(pts, fill=(160,40,30), width=8)
-        for i,(x,y) in enumerate(pts):
+        for (x,y) in pts:
             d.ellipse([x-22,y-22,x+22,y+22], fill=(160,40,30), outline=(255,255,255), width=4)
-            d.text((x, y-64), chr(65+i), font=_font(44, serif=True), anchor="mm", fill=(60,40,20))
         for _ in range(26):
-            x,y = rnd.randint(320,1600), rnd.randint(200,880)
+            x,y = rnd.randint(320,1600), rnd.randint(170,700)
             d.line([(x,y),(x+rnd.randint(30,130),y)], fill=(170,150,110), width=3)
-        _wrap_center(d, label, _font(56, serif=True), W//2, 872, fill=(90,60,25), width=34)
+        _wrap_center(d, label, _font(56, serif=True), W//2, 700, fill=(90,60,25), width=34)
     elif vt == "timeline":
-        d.line([(220,620),(1700,620)], fill=(255,214,130), width=10)
-        years = ["1200 BC","800 BC","400 BC","1 AD","500 AD","1000 AD"]
-        for i,yr in enumerate(years):
-            x = 300 + i*264
-            d.ellipse([x-26,594,x+26,646], fill=(255,214,130), outline=(20,16,10), width=4)
-            d.text((x,690), yr, font=_font(46), anchor="ma", fill=(245,235,214))
-        _wrap_center(d, label, _font(84, serif=True), W//2, 330, width=30)
-    elif vt == "chart":
-        vals = [92,78,64,45,28,14]
-        for i,v in enumerate(vals):
-            x = 360 + i*210; h = int(v*6.2)
-            d.rectangle([x,850-h,x+130,850], fill=(216,164,72), outline=(20,16,10), width=3)
-            d.text((x+65,862), str(v), font=_font(42), anchor="ma", fill=(245,235,214))
-        _wrap_center(d, label, _font(80, serif=True), W//2, 220, width=32)
+        dates = timeline_dates(scene, topic)
+        if len(dates) < 2:
+            # No reliable dates from topic/script: never invent a span.
+            d.rounded_rectangle([300,220,1620,740], 36, fill=(8,8,12,168), outline=(216,164,72), width=4)
+            _wrap_center(d, label, _font(80, serif=True), W//2, 480, width=24)
+        else:
+            _wrap_center(d, label, _font(80, serif=True), W//2, 300, width=30)
+            d.line([(220,560),(1700,560)], fill=(255,214,130), width=10)
+            n = len(dates)
+            for i, yr in enumerate(dates):
+                x = 320 if n == 1 else int(320 + i * (1280 / (n - 1)))
+                d.ellipse([x-26,534,x+26,586], fill=(255,214,130), outline=(20,16,10), width=4)
+                d.text((x,610), yr, font=_font(44), anchor="ma", fill=(245,235,214))
+    elif vt in ("chart", "diagram"):
+        # BANNED: numeric charts with unsourced values / A-E points. Any such
+        # scene reaching here renders as a plain illustrated card, no numbers.
+        _wrap_center(d, label, _font(72, serif=True), W//2, 180, fill=(255,226,170), width=34)
     elif vt in ("quote", "chapter"):
-        d.rounded_rectangle([300,250,1620,830], 36, fill=(8,8,12,168), outline=(216,164,72), width=4)
-        _wrap_center(d, label, _font(92 if vt=="chapter" else 76, serif=True), W//2, 540, width=24)
+        d.rounded_rectangle([300,220,1620,740], 36, fill=(8,8,12,168), outline=(216,164,72), width=4)
+        _wrap_center(d, label, _font(92 if vt=="chapter" else 76, serif=True), W//2, 480, width=24)
     else:  # establishing / portrait / artefact / diagram fallback illustration
         _wrap_center(d, label, _font(72, serif=True), W//2, 180, fill=(255,226,170), width=34)
     return img
+
+
+# ---- scene normalisation: ban charts, cap cards, real timeline dates ----
+CARD_TYPES = {"map", "timeline", "quote", "chapter"}
+BANNED_TYPES = {"chart", "diagram"}
+MAX_CARDS = 8
+
+def max_cards(n_scenes):
+    return max(2, min(MAX_CARDS, round(n_scenes * 0.2)))
+
+def _date_key(label):
+    m = re.search(r"(\d{1,4})\s*(BC|AD)?", label or "", re.I)
+    if not m:
+        return 0
+    y = int(m.group(1))
+    return -y if (m.group(2) or "").upper() == "BC" else y
+
+def extract_dates(text):
+    """Year labels explicitly present in text, e.g. '1200 BC', '1453', '476 AD'."""
+    out = []
+    for m in re.finditer(r"\b(?:c\.\s*)?(\d{3,4})\s*(BC|AD)\b", text or "", re.I):
+        out.append(f"{m.group(1)} {m.group(2).upper()}")
+    if not out:
+        for m in re.finditer(r"\b(1\d{3}|20\d{2})\b", text or ""):
+            out.append(m.group(1))
+    seen, uniq = set(), []
+    for d in out:
+        if d not in seen:
+            seen.add(d); uniq.append(d)
+    return sorted(uniq, key=_date_key)
+
+def timeline_dates(scene, topic=None):
+    """Dates for a timeline card: explicit scene timeline_dates first, then
+    dates stated in the narration/on-screen text/topic hook. Never generic."""
+    explicit = [str(d).strip() for d in (scene.get("timeline_dates") or []) if str(d).strip()]
+    if len(explicit) >= 2:
+        return sorted(explicit, key=_date_key)[:5]
+    text = " ".join([scene.get("narration", ""), scene.get("on_screen_text", ""),
+                     (topic or {}).get("hook", ""), (topic or {}).get("era", "")])
+    return extract_dates(text)[:5]
+
+def normalize_scenes(pkg, log=print):
+    """Convert chart/diagram scenes to FLUX visuals and cap Pillow cards at
+    max 8 of 40 (20%). Mutates pkg['scenes'] in place; returns change count."""
+    scenes = pkg.get("scenes") or []
+    topic = pkg.get("topic") or {}
+    changes = 0
+    for i, scene in enumerate(scenes):
+        vt = scene.get("visual_type", "establishing")
+        if vt in BANNED_TYPES:
+            scene["visual_type"] = "artefact" if i % 2 else "establishing"
+            if not scene.get("image_prompt"):
+                scene["image_prompt"] = (scene.get("on_screen_text") or
+                                         "ancient ruins and artefacts, dramatic light")
+            changes += 1
+            log(f"[visuals] scene {i}: banned {vt} converted to {scene['visual_type']}")
+    card_idx = [i for i, s in enumerate(scenes) if s.get("visual_type") in CARD_TYPES]
+    cap = max_cards(len(scenes))
+    if len(card_idx) > cap:
+        # Keep an even spread of cards; convert the rest to FLUX visuals.
+        keep = {card_idx[round(j * (len(card_idx) - 1) / (cap - 1))] for j in range(cap)} if cap > 1 else {card_idx[0]}
+        for i in card_idx:
+            if i not in keep:
+                scenes[i]["visual_type"] = "artefact" if i % 2 else "establishing"
+                if not scenes[i].get("image_prompt"):
+                    scenes[i]["image_prompt"] = (scenes[i].get("on_screen_text") or
+                                                 "ancient city ruins, dramatic light")
+                changes += 1
+        log(f"[visuals] card cap: {len(card_idx)} cards -> {cap} kept, rest converted to visuals")
+    return changes
+
+def image_fingerprint(path):
+    """(md5, average-hash) for duplicate detection."""
+    data = Path(path).read_bytes()
+    md5 = hashlib.md5(data).hexdigest()
+    try:
+        small = Image.open(io.BytesIO(data)).convert("L").resize((8, 8))
+        px = list(small.getdata()); avg = sum(px) / len(px)
+        ahash = "".join("1" if v > avg else "0" for v in px)
+    except Exception:
+        ahash = ""
+    return md5, ahash
+
+def fingerprints_match(a, b):
+    if not a or not b:
+        return False
+    if a[0] == b[0]:
+        return True
+    if a[1] and b[1] and len(a[1]) == len(b[1]):
+        return sum(c1 != c2 for c1, c2 in zip(a[1], b[1])) <= 4
+    return False
+
+def consecutive_duplicates(paths):
+    fps = [image_fingerprint(p) for p in paths]
+    return [i for i in range(1, len(fps)) if fingerprints_match(fps[i - 1], fps[i])]
+
+def scene_prompt(scene):
+    prompt = scene.get("image_prompt") or scene.get("on_screen_text") or "ancient ruins"
+    if scene.get("visual_type") == "map" or "map" in prompt.lower():
+        prompt += (", unlabeled antique map artwork, absolutely no text, no letters, "
+                   "no words, no place names, no labels anywhere in the image")
+    return prompt
 
 def _save(img, path):
     img.convert("RGB").resize((W,H), Image.LANCZOS).save(path, quality=92)
@@ -131,7 +240,8 @@ def cloudflare_image(prompt, dest, cfg, log=print):
         r = requests.post(
             f"https://api.cloudflare.com/client/v4/accounts/{acct}/ai/run/{cfg['images']['cloudflare_model']}",
             headers={"Authorization": f"Bearer {token}"},
-            json={"prompt": prompt + ", cinematic historical documentary illustration, dramatic light, no text",
+            json={"prompt": prompt + ", cinematic historical documentary illustration, dramatic light, "
+                  "absolutely no text, no letters, no words, no labels, no watermark",
                   "steps": cfg["images"]["cloudflare_steps"]}, timeout=120)
         r.raise_for_status()
         data = r.json()
@@ -189,28 +299,97 @@ def enhancement_hooks(path, log=print):
     log("[enhance] Depth Anything parallax not installed; using Ken Burns motion")
     return done
 
-CARD_TYPES = {"map","timeline","chart","quote","chapter"}
 
 def build_scene_visuals(pkg, out_dir, cfg, mock=False, log=print):
+    normalize_scenes(pkg, log=log)
     out_dir = Path(out_dir); out_dir.mkdir(parents=True, exist_ok=True)
     paths, attributions, sources_used = [], [], []
+    prev_fp = None
     for i, scene in enumerate(pkg["scenes"]):
         dest = out_dir / f"scene-{i:02d}.jpg"
         seed = int(hashlib.md5((pkg["topic"]["id"]+str(i)).encode()).hexdigest()[:6], 16)
         used = None
-        if scene.get("visual_type") in CARD_TYPES or mock:
-            _save(pillow_card(scene, seed), dest); used = "pillow-card"
-        else:
-            attr = wikimedia_image(scene.get("image_prompt",""), dest, log)
-            if attr:
-                attributions.append(attr); used = "wikimedia"
-            elif cloudflare_image(scene.get("image_prompt",""), dest, cfg, log):
-                used = "cloudflare-flux"
-            elif horde_image(scene.get("image_prompt",""), dest, log):
-                used = "ai-horde"
+        for attempt in range(3):
+            prompt = scene_prompt(scene)
+            if attempt:
+                prompt += f", different camera angle and composition, variation {attempt}"
+            if scene.get("visual_type") in CARD_TYPES or mock:
+                _save(pillow_card(scene, seed + attempt * 999, topic=pkg.get("topic")), dest)
+                used = "pillow-card"
             else:
-                _save(pillow_card(scene, seed), dest); used = "pillow-fallback"
+                attr = wikimedia_image(prompt, dest, log) if attempt == 0 else None
+                if attr:
+                    attributions.append(attr); used = "wikimedia"
+                elif cloudflare_image(prompt, dest, cfg, log):
+                    used = "cloudflare-flux"
+                elif horde_image(prompt, dest, log):
+                    used = "ai-horde"
+                else:
+                    _save(pillow_card(scene, seed + attempt * 999, topic=pkg.get("topic")), dest)
+                    used = "pillow-fallback"
+            fp = image_fingerprint(dest)
+            if prev_fp is None or not fingerprints_match(prev_fp, fp):
+                break
+            log(f"[visuals] scene {i}: consecutive duplicate detected, regenerating (attempt {attempt+1})")
+            if attributions and used == "wikimedia":
+                attributions.pop()
+        prev_fp = image_fingerprint(dest)
         enhancement_hooks(dest, log)
         paths.append(dest); sources_used.append(used)
         log(f"[visuals] scene {i}: {used}")
     return paths, attributions, sources_used
+
+# ---- thumbnail base ----
+_TYPE_PRIORITY = {"portrait": 50, "artefact": 45, "establishing": 35,
+                  "map": 5, "timeline": 0, "quote": 0, "chapter": 0}
+
+def _detail_score(path):
+    try:
+        img = Image.open(path).convert("L").resize((160, 90))
+        px = list(img.getdata())
+        grad = sum(abs(px[i] - px[i - 1]) for i in range(1, len(px))) / len(px)
+        return grad
+    except Exception:
+        return 0.0
+
+def pick_thumbnail_base(images, scenes):
+    """Highest-detail dramatic scene; never scene 0 / empty establishing sky
+    by default. Scores visual-type priority + edge detail + file size."""
+    best, best_score = None, -1e18
+    for i, (img, scene) in enumerate(zip(images, scenes)):
+        score = _TYPE_PRIORITY.get(scene.get("visual_type", ""), 20)
+        score += _detail_score(img) * 4
+        try:
+            score += min(Path(img).stat().st_size / 20000, 25)
+        except Exception:
+            pass
+        if i == 0:
+            score -= 30  # opening establishing shot is usually empty sky
+        if score > best_score:
+            best, best_score = img, score
+    return best
+
+def build_thumbnail_base(pkg, out_dir, cfg, images, mock=False, log=print):
+    """Dedicated FLUX thumbnail base: dramatic scene + shocked historical
+    face on the right third, darker empty left for text, no text in image.
+    Falls back to the best scene image. Returns (path, source)."""
+    out_dir = Path(out_dir); out_dir.mkdir(parents=True, exist_ok=True)
+    dest = out_dir / "thumbnail-base.jpg"
+    if not mock:
+        topic = pkg.get("topic", {})
+        seo = pkg.get("seo", {})
+        subject = seo.get("thumbnail_context") or topic.get("title_angle") or "ancient empire"
+        prompt = (f"Dramatic YouTube documentary thumbnail scene about {subject}, "
+                  f"{topic.get('region','')} {topic.get('era','')}, burning ancient palace "
+                  "and ruins with huge flames and smoke, a shocked ancient king or warrior "
+                  "face in the right third of the frame, wide eyes and open mouth in shock, "
+                  "looking directly at the viewer, fire light on his face, the left side "
+                  "darker and emptier for title text, ultra dramatic, high contrast, "
+                  "absolutely no text, no letters, no words, no watermark")
+        if cloudflare_image(prompt, dest, cfg, log):
+            log("[thumbnail] dedicated FLUX base generated")
+            return dest, "cloudflare-flux"
+        log("[thumbnail] FLUX base failed; falling back to best scene image")
+    base = pick_thumbnail_base(images, pkg["scenes"])
+    log(f"[thumbnail] fallback base: {base}")
+    return base, "scene-fallback"

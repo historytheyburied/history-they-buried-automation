@@ -10,8 +10,8 @@ def fmt_ts(seconds):
 def build_description(pkg, config, chapters=None, attributions=None):
     seo = pkg.get("seo", {})
     lines = [seo.get("hook_summary", pkg["topic"]["hook"]), ""]
-    lines.append(f"In this History They Buried documentary, we uncover {pkg['topic']['title_angle'].lower()} "
-                 f"— what really happened, what the evidence shows, and which parts remain legend or theory.")
+    lines.append(f"In this History They Buried documentary, we examine {pkg['topic']['title_angle'].lower()} "
+                 f"— what the evidence shows, what historians believe, and which parts remain legend or theory.")
     lines += ["", "Chapters:"]
     if chapters:
         lines += [f"{fmt_ts(t)} {name}" for t, name in chapters]
