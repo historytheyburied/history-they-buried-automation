@@ -55,11 +55,11 @@
   ],
   "groq_model": "openai/gpt-oss-120b",
   "max_retries": 2,
-  "openrouter_model": "openrouter/free",
+  "openrouter_model": "nvidia/nemotron-3-ultra-550b-a55b:free",
   "openrouter_models": [
-   "openrouter/free",
-   "meta-llama/llama-3.3-70b-instruct:free",
-   "deepseek/deepseek-chat-v3-0324:free"
+   "nvidia/nemotron-3-ultra-550b-a55b:free",
+   "google/gemma-4-31b-it:free",
+   "openrouter/free"
   ]
  },
  "playlists": [
