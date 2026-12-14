@@ -2,3 +2,4 @@ Pillow>=10.0,<12
 requests>=2.31,<3
 edge-tts>=6.1,<8
 gTTS>=2.5,<3
+faster-whisper>=1.0,<2

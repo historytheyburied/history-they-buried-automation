@@ -12,10 +12,32 @@ def synth_bed(dest, seconds):
         "-filter_complex",filt,"-map","[out]","-ar","24000","-ac","1",str(dest)], check=True)
     return dest
 
+_SFX_FILTERS = {
+    # kind: (lavfi source, filter) — synthesized landings, no copyright
+    "stamp": ("sine=frequency=58", "volume=0.85,afade=t=out:st=0.05:d=0.5"),
+    "pin": ("sine=frequency=1900", "volume=0.32,afade=t=out:st=0.01:d=0.14"),
+    "shutter": ("anoisesrc=color=white:amplitude=0.5",
+                "highpass=f=2500,volume=0.4,afade=t=out:st=0.02:d=0.12"),
+    "whoosh": ("anoisesrc=color=pink:amplitude=0.4",
+               "bandpass=f=700:w=900,volume=0.5,afade=t=in:d=0.18,afade=t=out:st=0.3:d=0.4"),
+    "typewriter": ("anoisesrc=color=white:amplitude=0.3",
+                   "highpass=f=1800,volume=0.3,afade=t=out:st=0.02:d=0.1"),
+    "paper": ("anoisesrc=color=white:amplitude=0.16",
+              "lowpass=f=3200,volume=0.4,afade=t=in:d=0.05,afade=t=out:st=0.25:d=0.45"),
+    "boom": ("sine=frequency=42", "volume=0.9,afade=t=out:st=0.1:d=1.1"),
+}
+
 def synth_sfx(dest, kind="wind", seconds=2.0):
+    if kind in _SFX_FILTERS:
+        src, filt = _SFX_FILTERS[kind]
+        dur = min(seconds, 1.4)
+        subprocess.run(["ffmpeg","-y","-v","error","-f","lavfi",
+            "-i",f"{src}:duration={dur}","-af",filt,
+            "-ar","24000","-ac","1",str(dest)], check=True)
+        return dest
     src = {"wind":"anoisesrc=color=pink:amplitude=0.25","sea":"anoisesrc=color=brown:amplitude=0.3",
            "drums":"sine=frequency=70","bells":"sine=frequency=880",
-           "paper":"anoisesrc=color=white:amplitude=0.08","crowd":"anoisesrc=color=pink:amplitude=0.12",
+           "crowd":"anoisesrc=color=pink:amplitude=0.12",
            "footsteps":"sine=frequency=90"}.get(kind, "anoisesrc=color=pink:amplitude=0.1")
     subprocess.run(["ffmpeg","-y","-v","error","-f","lavfi","-i",f"{src}:duration={seconds}",
         "-af","lowpass=f=1400,volume=0.20,afade=t=in:d=0.4,afade=t=out:st=1.4:d=0.6",

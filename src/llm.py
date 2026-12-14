@@ -11,9 +11,18 @@ Region: {region}
 Hook angle: {hook}
 
 Rules:
-- American English. Narration total 1150-1400 words (8-10 minutes spoken).
-- Structure: 30-second shocking-but-true hook, context, rising story in chapters,
-  turning point, aftermath, "what it means today" ending, one soft subscribe line.
+- American English. Narration total 1050-1250 words (7-9 minutes spoken, ~150 wpm).
+- Retention structure (mandatory): 0-5s HOOK = most shocking true fact/question
+  first, no intro/logo/welcome. 5-45s SETUP who/where/when, ending on an open
+  loop ("But one detail never made sense..."). Chapters of 60-90s: each answers
+  one question and opens a new one. Midpoint (~50%) twist = strongest
+  revelation. Theories chapter: 2-4 competing explanations, evidence for and
+  against each, theories labelled as theories. Finale: verdict (what is proven
+  vs still unsolved), one last unanswered question, spoken comment CTA
+  ("What do YOU think happened? Tell us in the comments"), subscribe line in
+  the final 5 seconds only. Curiosity gap every 30-45s. Short sentences.
+  Every name/date/place/number spoken must be in on_screen_text or narration
+  so it can pop up on screen at that moment.
 - NEVER invent facts, dates, quotes, statistics, or sources. Separate confirmed facts
   from theories/legends IN the narration ("historians believe...", "legend says...").
 - 32-48 scenes. Each scene: narration (2-4 sentences), visual_type (mix of:

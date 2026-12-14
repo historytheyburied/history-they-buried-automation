@@ -9,7 +9,7 @@ Examples:
 import argparse, json, sys
 from pathlib import Path
 
-from . import audio, captions, llm, mockdata, qc, render, seo, thumbnail, visuals, voice
+from . import align, audio, captions, llm, mockdata, motion, qc, render, seo, thumbnail, visuals, voice
 from .config import ROOT, load_config
 from .quality import script_gates
 from .scheduling import publish_at_iso
@@ -31,7 +31,7 @@ def chapter_timestamps(pkg, durations):
     return out
 
 def run(mode="test", slot="noon", mock=False, no_upload=False, output_dir=None,
-        topic_id=None, config_path=None):
+        topic_id=None, config_path=None, publish_offset_days=0):
     cfg = load_config(config_path)
     if mock:
         no_upload = True  # mock must NEVER upload
@@ -57,22 +57,47 @@ def run(mode="test", slot="noon", mock=False, no_upload=False, output_dir=None,
     narration = voice.concat_wavs(voice_paths, out / "narration.wav")
     total = sum(durations)
 
+    # word-level alignment: highlight/popup/counter sync to spoken words
+    word_times = (None if mock else
+                  align.align_scenes(voice_paths, pkg["scenes"], durations, log=log))
     cues = captions.scene_cues(pkg["scenes"], durations)
-    ass_path = out / "captions.ass"; ass_path.write_text(captions.build_ass(cues))
+    ass_path = out / "captions.ass"
+    ass_path.write_text(captions.build_ass(cues, pkg['scenes'], durations,
+                                           word_times=word_times))
     srt_path = out / "captions.srt"; srt_path.write_text(captions.build_srt(cues))
 
     bed = audio.synth_bed(out / "bed.wav", total + 2)
     sfx_events, t = [], 0.0
-    for scene, dur in zip(pkg["scenes"], durations):
+    _sfx_cache = {}
+    def _sfx(kind, at):
+        if kind not in _sfx_cache:
+            _sfx_cache[kind] = audio.synth_sfx(out / f"sfx-{kind}.wav", kind)
+        sfx_events.append((_sfx_cache[kind], at))
+    from . import motion as _motion
+    for idx, (scene, dur) in enumerate(zip(pkg["scenes"], durations)):
         kind = scene.get("sfx", "none")
         if kind and kind != "none":
-            p = audio.synth_sfx(out / f"sfx-{kind}-{int(t)}.wav", kind)
-            sfx_events.append((p, t))
+            _sfx(kind, t)
+        # dossier landings: whoosh on scene change, pin on popup beats,
+        # stamp thud on destruction, boom on chapter, shutter on reveals
+        if idx:
+            _sfx("whoosh", max(t - 0.25, 0))
+        if scene.get("visual_type") == "chapter":
+            _sfx("boom", t + 0.2)
+        preset = _motion.preset_for_scene(scene, idx)
+        if preset["name"] == "destruction":
+            _sfx("stamp", t + min(dur * 0.55, dur - 1.6))
+            _sfx("shutter", t + 0.3)
+        for beat in _motion.beat_plan(scene, dur, idx,
+                                          word_times[idx] if word_times else None)[1:]:
+            if beat.get("popup"):
+                _sfx("pin", t + beat.get("popup_at", beat["start"] + 0.15))
         t += dur
     mixed = audio.mix_audio(narration, bed, out / "mixed.wav", sfx_events)
 
     video = render.render_video(images, pkg["scenes"], durations, mixed, ass_path,
-                                out / "video.mp4", out / "clips", log=log)
+                                out / "video.mp4", out / "clips", log=log,
+                                topic=pkg.get("topic"), word_times=word_times)
     thumb_base, thumb_source = visuals.build_thumbnail_base(
         pkg, out / "thumbnails", cfg, images, mock=mock, log=log)
     thumbs = thumbnail.make_variants(thumb_base, pkg, out / "thumbnails",
@@ -82,7 +107,8 @@ def run(mode="test", slot="noon", mock=False, no_upload=False, output_dir=None,
     for th in thumbs:
         log(f"[thumbnail] {th}")
 
-    report = qc.run_qc(video, out, mock=mock, log=log, scene_images=images)
+    report = qc.run_qc(video, out, mock=mock, log=log, scene_images=images,
+                       scenes=pkg['scenes'], durations=durations)
     report["voice_used"] = voice_used
     report["visual_sources"] = visual_sources
     report["thumbnails"] = thumbs
@@ -106,7 +132,7 @@ def run(mode="test", slot="noon", mock=False, no_upload=False, output_dir=None,
 
     if mode == "daily" and not no_upload:
         from . import youtube
-        publish_at = publish_at_iso(slot, min_lead_minutes=cfg["publish"]["min_lead_minutes"])
+        publish_at = publish_at_iso(slot, min_lead_minutes=cfg["publish"]["min_lead_minutes"], offset_days=publish_offset_days)
         video_id = youtube.upload_scheduled(
             video, title, description, tags, publish_at, cfg,
             thumbnail_path=thumbs[0]["path"], srt_path=str(srt_path),
@@ -135,9 +161,10 @@ def main(argv=None):
     ap.add_argument("--output-dir", default=None)
     ap.add_argument("--topic-id", default=None)
     ap.add_argument("--config", default=None)
+    ap.add_argument("--publish-offset-days", type=int, default=0, help="schedule this many days ahead (1 = tomorrow)")
     a = ap.parse_args(argv)
     try:
-        run(a.mode, a.slot, a.mock, a.no_upload, a.output_dir, a.topic_id, a.config)
+        run(a.mode, a.slot, a.mock, a.no_upload, a.output_dir, a.topic_id, a.config, publish_offset_days=a.publish_offset_days)
     except Exception as e:
         print(f"[pipeline] FAILED: {e}", file=sys.stderr, flush=True)
         raise SystemExit(1)

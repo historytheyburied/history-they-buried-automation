@@ -13,6 +13,10 @@ on:
         type: choice
         options: [noon, evening]
         default: noon
+      publish_offset_days:
+        description: "Schedule days ahead (1 = tomorrow)"
+        type: string
+        default: "0"
       no_upload:
         description: "Dry run without upload"
         type: boolean
@@ -61,6 +65,8 @@ jobs:
         run: |
           EXTRA=""
           if [ "${{ inputs.no_upload }}" = "true" ]; then EXTRA="--no-upload"; fi
+          OFFSET="${{ inputs.publish_offset_days }}"; if [ -z "$OFFSET" ]; then OFFSET=0; fi
+          EXTRA="$EXTRA --publish-offset-days $OFFSET"
           python -m src.pipeline --mode daily --slot "${{ steps.slot.outputs.slot }}" \
             --output-dir "output/daily-${{ steps.slot.outputs.slot }}" $EXTRA
       - name: Commit ledger

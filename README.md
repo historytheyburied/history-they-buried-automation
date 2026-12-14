@@ -4,7 +4,7 @@ Fully automated, 100% free pipeline for the YouTube channel
 **History They Buried** ([@HistoryTheyBuriedTV](https://www.youtube.com/@HistoryTheyBuriedTV)),
 targeting a USA / English-speaking documentary audience.
 
-Two 8–10 minute documentaries per day, scheduled for **12:00 PM and 7:00 PM
+Two 7–9 minute documentaries per day, scheduled for **12:00 PM and 7:00 PM
 America/New_York**, built on GitHub Actions with no paid APIs and no credit card.
 
 ## How it works
@@ -21,8 +21,15 @@ topic bank (115 topics) + ledger (never repeat)
   -> Kokoro TTS (am_adam) -> Edge TTS -> gTTS   (actual voice logged)
   -> ASS burned captions (keyword highlight) + SRT
   -> synthesized ambient bed + SFX, sidechain ducking, loudnorm -14 LUFS
-  -> FFmpeg 1920x1080 render: Ken Burns, crossfades, lower-thirds,
-     colour grade, vignette, film grain
+  -> Advanced-motion dossier render (1920x1080): 2.5D parallax layers,
+     beat splitting (visual change every 2-4s), popup tags for spoken
+     names/dates/numbers, particle overlays (embers/dust/snow/rain),
+     light-leak pulse, film scratches/grain, sepia dossier grade,
+     torn-paper labels, stamp slams, whip/flash/wipe transitions,
+     animated modules: chapter decode, map pins+dashed route, timeline
+     film-strip thread, connection board, newspaper slam, polaroids,
+     case-file split, intro card, quote typewriter; kinetic word-pop
+     captions + counting numbers; motion-score QC (slideshow detection)
   -> Pillow thumbnail (3 variants in test mode) + small-size readability check
   -> QC gates (ffprobe, black/freeze/silence detect, loudness, contact sheet)
   -> YouTube scheduled upload (publishAt Eastern), playlist, thumbnail, SRT

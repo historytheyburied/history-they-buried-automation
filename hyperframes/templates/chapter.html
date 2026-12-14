@@ -1,0 +1,51 @@
+<!doctype html><html><head><meta charset="UTF-8"/>
+<meta name="viewport" content="width=1920, height=1080"/>
+<script src="https://cdn.jsdelivr.net/npm/gsap@3.15.0/dist/gsap.min.js"></script>
+<style>
+@font-face{font-family:'Roboto Slab';src:url('RobotoSlab.ttf')}
+@font-face{font-family:'Special Elite';src:url('SpecialElite-Regular.ttf')}
+*{margin:0;padding:0;box-sizing:border-box}
+html,body{width:1920px;height:1080px;overflow:hidden;background:#252525}
+#root{width:100%;height:100%;position:relative;background:radial-gradient(ellipse at 50% 45%,#3a332a,#171512 75%)}
+.strip{position:absolute;left:-200px;width:2400px;height:170px;background:#1a1919;transform:rotate(6deg)}
+.strip .holes{position:absolute;inset:16px 0;background:repeating-linear-gradient(90deg,#d6cec2 0 38px,transparent 38px 86px);height:36px;border-radius:6px}
+.strip .holes.b{top:auto;bottom:16px}
+#s1{top:90px}#s2{bottom:90px;transform:rotate(6deg)}
+#label{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%) rotate(-2deg);
+ background:#ac926e;padding:70px 130px;box-shadow:24px 30px 60px rgba(0,0,0,.65);
+ clip-path:polygon(1% 6%,99% 0,100% 92%,97% 100%,2% 97%,0 40%)}
+#tape{position:absolute;left:50%;top:-26px;transform:translateX(-50%) rotate(-3deg);
+ width:280px;height:58px;background:rgba(214,196,150,.75)}
+#title{font-family:'Roboto Slab';font-size:118px;color:#3a2d22;letter-spacing:2px;white-space:nowrap}
+#sub{font-family:'Special Elite';font-size:44px;color:#79684e;text-align:center;margin-top:18px}
+#stamp{position:absolute;right:190px;bottom:210px;transform:rotate(-9deg);
+ border:10px solid #c8282c;border-radius:16px;padding:16px 44px;
+ font-family:'Roboto Slab';font-size:84px;color:#c8282c;opacity:0}
+#pin{position:absolute;left:50%;top:calc(50% - 215px);width:40px;height:40px;border-radius:50%;
+ background:radial-gradient(circle at 35% 35%,#ffb3b3,#c8282c 60%,#7d1216);opacity:0}
+</style></head><body>
+<div id="root" data-composition-id="main" data-start="0" data-duration="4" data-width="1920" data-height="1080">
+ <div class="strip clip" id="s1" data-start="0" data-duration="4" data-track-index="0"><div class="holes"></div><div class="holes b"></div></div>
+ <div class="strip clip" id="s2" data-start="0" data-duration="4" data-track-index="0"><div class="holes"></div><div class="holes b"></div></div>
+ <div id="label" class="clip" data-start="0" data-duration="4" data-track-index="1">
+   <div id="tape"></div><div id="title">THE FIRES BEGIN</div><div id="sub">c. 1200 BC — UGARIT</div>
+ </div>
+ <div id="pin" class="clip" data-start="0" data-duration="4" data-track-index="2"></div>
+ <div id="stamp" class="clip" data-start="0" data-duration="4" data-track-index="3">UNSOLVED</div>
+</div>
+<script>
+const tl=gsap.timeline({paused:true});
+tl.fromTo("#s1",{x:-500},{x:0,duration:1.1,ease:"power3.out"},0);
+tl.fromTo("#s2",{x:300},{x:-80,duration:1.1,ease:"power3.out"},0);
+tl.fromTo("#label",{scale:.82,opacity:0,rotation:-7},{scale:1,opacity:1,rotation:-2,duration:.55,ease:"back.out(1.6)"},.25);
+const title=document.getElementById('title'),final=title.textContent,glyphs="ABCDEFGHIJKLMNOPQRSTUVWXYZ#%&@$";
+const state={p:0};
+tl.to(state,{p:1,duration:1.2,ease:"none",onUpdate:()=>{
+  const shown=Math.floor(final.length*state.p);let out="";
+  for(let i=0;i<final.length;i++){out+= final[i]===" "||i<shown?final[i]:(i<shown+3?glyphs[Math.floor(Math.random()*glyphs.length)]:" ");}
+  title.textContent=out;}},.5);
+tl.fromTo("#pin",{opacity:0,y:-70,scale:1.8},{opacity:1,y:0,scale:1,duration:.22,ease:"power4.in"},1.8);
+tl.fromTo("#stamp",{opacity:0,scale:1.9},{opacity:1,scale:1,duration:.14,ease:"power4.in"},2.4);
+tl.to("#root",{scale:1.035,duration:4,ease:"sine.inOut"},0);
+window.__timelines["main"]=tl;tl.seek(0);
+</script></body></html>

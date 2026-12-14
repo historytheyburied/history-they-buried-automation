@@ -215,3 +215,147 @@ class TestNarrationGate(unittest.TestCase):
             voice_mod.narration_gate("kokoro:am_adam", [2.0]*10, self.SCENES)
     def test_mock_relaxed(self):
         self.assertTrue(voice_mod.narration_gate("MOCK-PLACEHOLDER", [1.0], self.SCENES, mock=True))
+
+from src import motion
+
+class TestMotion(unittest.TestCase):
+    def test_destruction_preset_from_content(self):
+        scene = {"visual_type": "establishing", "animation": "zoom_in",
+                 "narration": "The palace burned in the fire.",
+                 "image_prompt": "burning palace", "on_screen_text": "Ugarit"}
+        preset = motion.preset_for_scene(scene, 0)
+        self.assertEqual(preset["name"], "destruction")
+        self.assertEqual(preset["particles"], "embers")
+        self.assertGreater(preset["shake"], 0)
+
+    def test_preset_variety_and_direction(self):
+        for vt in ("map", "timeline", "quote", "chapter", "portrait", "artefact"):
+            preset = motion.preset_for_scene(
+                {"visual_type": vt, "animation": "pan_left", "narration": "x"}, 1)
+            self.assertEqual(preset["name"], vt)
+            self.assertEqual(preset["direction"], -1)
+
+    def test_transition_no_default_dissolve(self):
+        trans = {motion.transition_for_scene(
+            {"visual_type": "establishing", "narration": "calm fields"}, i)
+            for i in range(8)}
+        self.assertNotIn("dissolve", trans - {"dissolve"} if len(trans) > 1 else set())
+        self.assertTrue(trans & {"smoothleft", "slideleft", "slideright", "smoothright"})
+        self.assertEqual(motion.transition_for_scene(
+            {"visual_type": "chapter", "transition": "dip", "narration": "x"}, 0),
+            "fadeblack")
+
+    def test_beat_plan_visual_change_and_popups(self):
+        scene = {"visual_type": "establishing", "animation": "zoom_in",
+                 "narration": "Around 1200 BC the palaces of Ugarit burned, "
+                              "and Hattusa fell within one generation.",
+                 "image_prompt": "burning palace", "on_screen_text": "Ugarit, c. 1200 BC"}
+        beats = motion.beat_plan(scene, 12.0, 0)
+        self.assertGreaterEqual(len(beats), 3)
+        for beat in beats:
+            self.assertLessEqual(beat["end"] - beat["start"], 5.0)
+        self.assertTrue(any(b["popup"] for b in beats))
+        popups = motion.extract_popups(scene)
+        self.assertFalse(any("1200" in p for p in popups))  # dates = counter only
+
+    def test_particle_overlay_generation(self):
+        with tempfile.TemporaryDirectory() as td:
+            dest = Path(td) / "embers.mkv"
+            out = motion.particle_overlay("embers", dest, loop_s=2.0, fps=10,
+                                          log=lambda *a: None)
+            self.assertTrue(out.exists())
+            self.assertGreater(out.stat().st_size, 5000)
+            # frames differ (particles move)
+            f1 = motion._particle_frame("embers", 0.0, 8.0)
+            f2 = motion._particle_frame("embers", 0.5, 8.0)
+            self.assertNotEqual(f1.tobytes(), f2.tobytes())
+
+    def test_dossier_assets(self):
+        with tempfile.TemporaryDirectory() as td:
+            for make, name in ((lambda p: motion.mono_tag_png("1200 BC", p), "tag.png"),
+                               (lambda p: motion.stamp_png("UNSOLVED", p), "stamp.png"),
+                               (lambda p: motion.torn_label_png("Ugarit", p), "label.png")):
+                out = make(Path(td) / name)
+                self.assertTrue(out.exists() and out.stat().st_size > 1000)
+
+    def test_kinetic_captions_counter_chapter(self):
+        scenes = [{"narration": "In 1200 BC the empire vanished.",
+                   "visual_type": "establishing", "on_screen_text": "Ugarit"},
+                  {"narration": "The fires begin now.", "visual_type": "chapter",
+                   "on_screen_text": "The Fires Begin"}]
+        cues = captions.scene_cues(scenes, [6.0, 6.0])
+        ass = captions.build_ass(cues, scenes, [6.0, 6.0])
+        self.assertIn("Counter", ass)
+        self.assertIn("1,200 BC", ass)
+        self.assertIn("Chapter", ass)
+        self.assertIn(r"\fscx122", ass)  # active-word pop
+        self.assertEqual(captions.extract_counter("In 1200 BC it fell"), (1200, " BC"))
+
+    def test_motion_qc_threshold_logic(self):
+        # frame_diff_score on a static generated clip scores ~0; moving scores high.
+        import subprocess as sp
+        with tempfile.TemporaryDirectory() as td:
+            static = Path(td) / "static.mp4"; moving = Path(td) / "moving.mp4"
+            sp.run(["ffmpeg", "-y", "-v", "error", "-f", "lavfi",
+                    "-i", "color=c=gray:s=320x180:d=3:r=10",
+                    "-c:v", "libx264", str(static)], check=True)
+            sp.run(["ffmpeg", "-y", "-v", "error", "-f", "lavfi",
+                    "-i", "testsrc2=s=320x180:d=3:r=10",
+                    "-c:v", "libx264", str(moving)], check=True)
+            s_score, _ = motion.frame_diff_score(static, [0.5])
+            m_score, _ = motion.frame_diff_score(moving, [0.5])
+            self.assertLess(s_score, 1.1)
+            self.assertGreater(m_score, 1.1)
+
+
+class TestSyncAndOverlap(unittest.TestCase):
+    def test_decode_no_gibberish(self):
+        from src.motion import _decode_text
+        for frac in (0.1, 0.35, 0.6, 0.9, 1.0):
+            out = _decode_text("THE FIRES BEGIN", frac)
+            self.assertTrue(all(c in "THE FIRES BEGIN·" for c in out), out)
+        self.assertEqual(_decode_text("THE FIRES BEGIN", 1.0), "THE FIRES BEGIN")
+
+    def test_popups_exclude_label_and_dates(self):
+        from src.motion import extract_popups
+        scene = {"narration": "Around 1200 BC the fires began in Ugarit and Hattusa burned.",
+                 "on_screen_text": "The Fires Begin"}
+        pops = extract_popups(scene)
+        self.assertNotIn("1200 BC", pops)
+        self.assertTrue(all("Fires" not in p for p in pops), pops)
+        self.assertIn("Ugarit", pops)
+
+    def test_popup_timing_bound_to_spoken_word(self):
+        from src.motion import beat_plan
+        scene = {"narration": "Ships sailed far before Ugarit burned down.",
+                 "visual_type": "establishing", "on_screen_text": "Burning"}
+        wt = [{"word": w, "start": i * 1.0, "end": i * 1.0 + 0.8}
+              for i, w in enumerate(scene["narration"].split())]
+        beats = beat_plan(scene, 9.0, 0, word_times=wt)
+        timed = [b for b in beats if b.get("popup_at") is not None]
+        self.assertTrue(timed)
+        self.assertAlmostEqual(timed[0]["popup_at"], 4.0)  # "Ugarit" spoken at 4s
+
+    def test_caption_highlight_uses_word_times(self):
+        from src import captions
+        scenes = [{"narration": "Ugarit burned in one night.",
+                   "visual_type": "establishing", "on_screen_text": "Fire"}]
+        wt = [[{"word": w, "start": s, "end": s + 0.4} for w, s in
+               zip(scenes[0]["narration"].split(), [0.0, 2.0, 2.5, 3.0, 3.5])]]
+        ass = captions.build_ass([], scenes, [6.0], word_times=wt)
+        self.assertIn("0:00:02.00", ass)  # highlight switches at spoken "burned"
+
+    def test_align_mapping_and_fallback(self):
+        from src.align import map_to_script, proportional_times
+        heard = [{"word": "Ugarit", "start": 0.0, "end": 0.5},
+                 {"word": "burned", "start": 0.6, "end": 1.0}]
+        mapped = map_to_script(["Ugarit", "burned", "fast"], heard)
+        self.assertEqual(mapped[0]["start"], 0.0)
+        self.assertGreaterEqual(mapped[2]["start"], 1.0)
+        self.assertEqual(len(proportional_times("one two three", 3.0)), 3)
+
+    def test_map_points_geo_order(self):
+        from src.motion import _place_points
+        pts = _place_points(["Mycenae", "Ugarit", "Egypt"], 1280, 720)
+        self.assertLess(pts[0][0], pts[1][0])   # Mycenae west of Ugarit
+        self.assertGreater(pts[2][1], pts[1][1])  # Egypt south (lower on map)

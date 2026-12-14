@@ -1,1 +1,87 @@
-{"channel":{"audience":"USA / English-speaking documentary viewers","category_id":"27","category_name":"Education","channel_id":"UC8MkZhL3Qr54Tc_803yfzWA","handle":"@HistoryTheyBuriedTV","language":"en","name":"History They Buried","url":"https://www.youtube.com/@HistoryTheyBuriedTV"},"default_tags":["history documentary","forgotten history","ancient history","lost civilizations","forgotten empires","historical mysteries","unsolved history","ancient mysteries","abandoned cities","lost cities","buried ruins","ancient ruins","world history","empire collapse","vanished kingdoms","archaeology documentary","ancient secrets","history facts"],"hashtags":["#HistoryDocumentary","#ForgottenHistory","#AncientHistory","#LostCivilizations","#HistoricalMysteries"],"images":{"cloudflare_model":"@cf/black-forest-labs/flux-1-schnell","cloudflare_steps":4,"daily_image_budget":150,"wikimedia_licenses_allowed":["public domain","cc0","cc by","cc by-sa"]},"llm":{"gemini_model":"gemini-2.5-flash","groq_model":"openai/gpt-oss-120b","max_retries":3,"openrouter_model":"openrouter/free"},"playlists":["Forgotten Empires","Lost Civilizations","Unsolved Historical Mysteries","Abandoned & Buried Cities","Rise and Fall of Empires"],"publish":{"min_lead_minutes":45,"slots":{"evening":"19:00","noon":"12:00"},"timezone":"America/New_York"},"video":{"fps":30,"height":1080,"scenes_max":60,"scenes_min":28,"script_words_max":1500,"script_words_min":1050,"target_minutes_max":10,"target_minutes_min":8,"width":1920},"voice":{"edge_voice":"en-US-ChristopherNeural","kokoro_voice":"am_adam","primary":"kokoro"}}
+{
+ "channel": {
+  "audience": "USA / English-speaking documentary viewers",
+  "category_id": "27",
+  "category_name": "Education",
+  "channel_id": "UC8MkZhL3Qr54Tc_803yfzWA",
+  "handle": "@HistoryTheyBuriedTV",
+  "language": "en",
+  "name": "History They Buried",
+  "url": "https://www.youtube.com/@HistoryTheyBuriedTV"
+ },
+ "default_tags": [
+  "history documentary",
+  "forgotten history",
+  "ancient history",
+  "lost civilizations",
+  "forgotten empires",
+  "historical mysteries",
+  "unsolved history",
+  "ancient mysteries",
+  "abandoned cities",
+  "lost cities",
+  "buried ruins",
+  "ancient ruins",
+  "world history",
+  "empire collapse",
+  "vanished kingdoms",
+  "archaeology documentary",
+  "ancient secrets",
+  "history facts"
+ ],
+ "hashtags": [
+  "#HistoryDocumentary",
+  "#ForgottenHistory",
+  "#AncientHistory",
+  "#LostCivilizations",
+  "#HistoricalMysteries"
+ ],
+ "images": {
+  "cloudflare_model": "@cf/black-forest-labs/flux-1-schnell",
+  "cloudflare_steps": 4,
+  "daily_image_budget": 150,
+  "wikimedia_licenses_allowed": [
+   "public domain",
+   "cc0",
+   "cc by",
+   "cc by-sa"
+  ]
+ },
+ "llm": {
+  "gemini_model": "gemini-2.5-flash",
+  "groq_model": "openai/gpt-oss-120b",
+  "max_retries": 3,
+  "openrouter_model": "openrouter/free"
+ },
+ "playlists": [
+  "Forgotten Empires",
+  "Lost Civilizations",
+  "Unsolved Historical Mysteries",
+  "Abandoned & Buried Cities",
+  "Rise and Fall of Empires"
+ ],
+ "publish": {
+  "min_lead_minutes": 45,
+  "slots": {
+   "evening": "19:00",
+   "noon": "12:00"
+  },
+  "timezone": "America/New_York"
+ },
+ "video": {
+  "fps": 30,
+  "height": 1080,
+  "scenes_max": 60,
+  "scenes_min": 28,
+  "script_words_max": 1300,
+  "script_words_min": 1000,
+  "target_minutes_max": 9,
+  "target_minutes_min": 7,
+  "width": 1920
+ },
+ "voice": {
+  "edge_voice": "en-US-ChristopherNeural",
+  "kokoro_voice": "am_adam",
+  "primary": "kokoro"
+ }
+}

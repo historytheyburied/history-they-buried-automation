@@ -19,7 +19,8 @@ def contact_sheet(path, dest, frames=12):
                    check=False)
     return dest if Path(dest).exists() else None
 
-def run_qc(path, work_dir, mock=False, log=print, scene_images=None):
+def run_qc(path, work_dir, mock=False, log=print, scene_images=None,
+           scenes=None, durations=None):
     info = probe(path)
     v = next((s for s in info["streams"] if s["codec_type"]=="video"), {})
     a = next((s for s in info["streams"] if s["codec_type"]=="audio"), {})
@@ -68,6 +69,46 @@ def run_qc(path, work_dir, mock=False, log=print, scene_images=None):
         report["consecutive_duplicate_scenes"] = dups
         if dups:
             errors.append(f"consecutive duplicate visuals at scenes {dups}")
+    # Motion QC: frames 0.5s apart must differ (slideshow detection) +
+    # dossier QA: visual change <=5s, popup at least every ~8s.
+    if scenes and durations:
+        from . import motion as _motion
+        starts, t = [], 0.0
+        for d in durations:
+            starts.append(t); t += d
+        sample_times = [st + d * 0.45 for st, d in zip(starts, durations)
+                        if d > 2.0][:14]
+        score, per_scene = _motion.frame_diff_score(path, sample_times, log)
+        report["motion_score"] = score
+        report["motion_per_scene"] = per_scene
+        plans = [_motion.beat_plan(sc, d, i)
+                 for i, (sc, d) in enumerate(zip(scenes, durations))]
+        gaps, popup_times = [], []
+        for st, beats in zip(starts, plans):
+            prev = st
+            for beat in beats:
+                gaps.append(beat["end"] - beat["start"])
+                if beat.get("popup"):
+                    popup_times.append(st + beat["start"])
+            # beat length is the visual-change interval by construction
+        report["visual_change_max_s"] = round(max(gaps), 2) if gaps else None
+        report["popup_count"] = len(popup_times)
+        report["popups_per_minute"] = round(
+            len(popup_times) / max(duration / 60, 0.01), 2)
+        report["modules_used"] = sorted({b["module"] for beats in plans
+                                         for b in beats})
+        if score is None:
+            if not mock:
+                errors.append("motion score could not be measured")
+        elif score < 1.1:
+            (errors if not mock else report.setdefault("warnings", [])).append(
+                f"motion too low (slideshow?): score {score} < 1.1")
+        if report["visual_change_max_s"] and report["visual_change_max_s"] > 5.5:
+            errors.append(
+                f"visual change gap {report['visual_change_max_s']}s > 5.5s")
+        if duration > 120 and report["popups_per_minute"] < 6:
+            (errors if not mock else report.setdefault("warnings", [])).append(
+                f"popup frequency low: {report['popups_per_minute']}/min < 6")
     report["errors"] = errors
     report["passed"] = not errors
     log(f"[qc] {'PASS' if report['passed'] else 'FAIL'} {report}")
