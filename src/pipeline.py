@@ -121,10 +121,18 @@ def run(mode="test", slot="noon", mock=False, no_upload=False, output_dir=None,
     report["voice_used"] = voice_used
     report["visual_sources"] = visual_sources
     report["thumbnails"] = thumbs
+    # Write the QC report BEFORE the optional transcript check so a
+    # failure there can never mask the real QC errors.
+    (out / "qc-report.json").write_text(json.dumps(report, indent=2))
     if not mock:
         script_text = " ".join(s["narration"] for s in pkg["scenes"])
-        report["transcript_check"] = qc.whisper_verify(narration, script_text, log)
-    (out / "qc-report.json").write_text(json.dumps(report, indent=2))
+        try:
+            report["transcript_check"] = qc.whisper_verify(
+                narration, script_text, log)
+        except Exception as e:  # noqa: BLE001 - optional check
+            report["transcript_check"] = {"skipped": True,
+                                          "error": str(e)[:300]}
+        (out / "qc-report.json").write_text(json.dumps(report, indent=2))
     if not report["passed"]:
         raise RuntimeError(f"QC failed, refusing to upload: {report['errors']}")
 

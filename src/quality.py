@@ -15,9 +15,9 @@ def script_gates(pkg, config, mock=False):
     v = config["video"]
     if not mock:
         if wc < v["script_words_min"]:
-            errors.append(f"script too short: {wc} words < {v['script_words_min']} (8-10 min needs ~1050-1500)")
-        if wc > v["script_words_max"] + 250:
-            warnings.append(f"script long: {wc} words")
+            errors.append(f"script too short: {wc} words < {v['script_words_min']} (7-9 min needs 1050-1250)")
+        if wc > v["script_words_max"]:
+            warnings.append(f"script long: {wc} words > {v['script_words_max']} cap")
         if not (v["scenes_min"] <= len(scenes) <= v["scenes_max"]):
             errors.append(f"scene count {len(scenes)} outside {v['scenes_min']}-{v['scenes_max']}")
     else:

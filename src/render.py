@@ -17,6 +17,15 @@ from .config import ROOT, font_path
 
 W, H, FPS = 1920, 1080, 30
 XFADE = 0.45
+# Encode budget: run 49329841911 produced 1.8 GB (superfast CRF21 +
+# heavy grain). veryfast CRF21 with an 8 Mbps cap keeps 1080p30
+# documentary quality (YouTube re-encodes anyway) at <600 MB / 10 min:
+# (8 + 0.16) Mbps x 600 s / 8 = ~612 MB worst case, typically ~450 MB.
+CLIP_ENCODE = ["-c:v", "libx264", "-preset", "veryfast", "-crf", "20",
+               "-maxrate", "16M", "-bufsize", "32M"]
+FINAL_ENCODE = ["-c:v", "libx264", "-preset", "veryfast", "-crf", "21",
+                "-maxrate", "8M", "-bufsize", "16M",
+                "-c:a", "aac", "-b:a", "160k"]
 
 def lower_third_png(text, dest):
     """Legacy name: now a torn-paper dossier label, not a floating bar."""
@@ -212,8 +221,7 @@ def render_video(scene_images, scenes, durations, audio_path, ass_path, dest,
         subprocess.run(
             ["ffmpeg", "-y", "-v", "error", *first, *extra_inputs,
              "-filter_complex", fc, "-map", "[v]", "-t", str(clip_dur),
-             "-r", str(FPS), "-c:v", "libx264", "-preset", "superfast",
-             "-crf", "22", str(clip)], check=True)
+             "-r", str(FPS), *CLIP_ENCODE, str(clip)], check=True)
         clips.append(clip)
         log(f"[render] clip {i} {preset['name']}/{module or 'parallax'} "
             f"beats={len(beats)} ({dur:.1f}s)")
@@ -239,15 +247,14 @@ def render_video(scene_images, scenes, durations, audio_path, ass_path, dest,
         f"{label}hue=s=0.58,colorbalance=rs=0.14:gs=0.03:bs=-0.14:rm=0.08:bm=-0.08,"
         f"eq=contrast=1.07:brightness=0.01:gamma=1.04,"
         f"vignette=angle='PI/4.3+0.025*sin(2*PI*t/7)':eval=frame,"
-        f"noise=alls=4:allf=t[graded];"
+        f"noise=alls=2:allf=t[graded];"
         f"[graded][{len(clips)}:v]overlay=x='-140+mod(t*26,280)':y=0:eval=frame[scratched];"
         f"[scratched]ass='{ass}':fontsdir='{fontsdir}'[vout]")
     total = sum(durations)
     subprocess.run(["ffmpeg", "-y", "-v", "error", *inputs,
                     "-filter_complex", ";".join(parts),
                     "-map", "[vout]", "-map", f"{len(clips)+1}:a",
-                    "-t", str(total), "-c:v", "libx264", "-preset", "superfast",
-                    "-crf", "21", "-r", str(FPS), "-c:a", "aac", "-b:a", "192k",
+                    "-t", str(total), *FINAL_ENCODE, "-r", str(FPS),
                     "-movflags", "+faststart", str(dest)], check=True)
     log(f"[render] final video: {dest} ({total:.1f}s)")
     return dest

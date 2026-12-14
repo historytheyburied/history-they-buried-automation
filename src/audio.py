@@ -1,4 +1,4 @@
-import subprocess
+import json, re, subprocess
 from pathlib import Path
 
 def synth_bed(dest, seconds):
@@ -44,8 +44,40 @@ def synth_sfx(dest, kind="wind", seconds=2.0):
         "-ar","24000","-ac","1",str(dest)], check=True)
     return dest
 
-def mix_audio(narration, bed, dest, sfx_events=None):
-    """Duck bed under narration (sidechain), add subtle SFX, loudnorm to -14 LUFS."""
+def measure_loudnorm(path):
+    """First-pass loudnorm measurement -> dict or None."""
+    r = subprocess.run(
+        ["ffmpeg", "-hide_banner", "-i", str(path), "-vn",
+         "-af", "loudnorm=I=-14:TP=-1.5:LRA=11:print_format=json",
+         "-f", "null", "-"], capture_output=True, text=True)
+    m = re.search(r"\{\s*\"input_i\".*?\}", r.stderr, re.S)
+    if not m:
+        return None
+    try:
+        return json.loads(m.group(0))
+    except Exception:
+        return None
+
+def _loudnorm_filter(measured=None):
+    base = "loudnorm=I=-14:TP=-1.5:LRA=11"
+    if measured:
+        try:
+            return (base +
+                    f":measured_I={float(measured['input_i']):.2f}"
+                    f":measured_TP={float(measured['input_tp']):.2f}"
+                    f":measured_LRA={float(measured['input_lra']):.2f}"
+                    f":measured_thresh={float(measured['input_thresh']):.2f}"
+                    f":offset={float(measured.get('target_offset', 0)):.2f}"
+                    ":linear=true")
+        except (KeyError, TypeError, ValueError):
+            pass
+    return base
+
+def mix_audio(narration, bed, dest, sfx_events=None, log=print):
+    """Duck bed under narration (sidechain), add subtle SFX, then TWO-PASS
+    loudnorm mastering to -14 LUFS / -1.5 dBTP. Single-pass loudnorm
+    landed at -16.26 LUFS on run 49329841911 (dynamic mode undershoots);
+    measured linear second pass hits the target."""
     inputs = ["-i", str(narration), "-i", str(bed)]
     sfx_events = sfx_events or []
     for path, _ in sfx_events:
@@ -58,8 +90,19 @@ def mix_audio(narration, bed, dest, sfx_events=None):
         parts.append(f"[{j+2}:a]adelay={ms}|{ms}[sfx{j}]")
         labels.append(f"[sfx{j}]")
     parts.append("".join(labels) +
-                 f"amix=inputs={len(labels)}:duration=first:dropout_transition=0:normalize=0,"
-                 "loudnorm=I=-14:TP=-1.5:LRA=11[out]")
+                 f"amix=inputs={len(labels)}:duration=first:dropout_transition=0:normalize=0[out]")
+    dest = Path(dest)
+    premaster = dest.with_name(dest.stem + ".premaster.wav")
     subprocess.run(["ffmpeg","-y","-v","error",*inputs,"-filter_complex",";".join(parts),
-                    "-map","[out]","-ar","48000","-ac","2",str(dest)], check=True)
+                    "-map","[out]","-ar","48000","-ac","2",str(premaster)], check=True)
+    measured = measure_loudnorm(premaster)
+    if measured:
+        log(f"[audio] premaster {measured.get('input_i')} LUFS, "
+            f"TP {measured.get('input_tp')} dBTP; applying measured loudnorm")
+    else:
+        log("[audio] loudnorm measurement failed; single-pass fallback")
+    subprocess.run(["ffmpeg","-y","-v","error","-i",str(premaster),
+                    "-af",_loudnorm_filter(measured),
+                    "-ar","48000","-ac","2",str(dest)], check=True)
+    premaster.unlink(missing_ok=True)
     return dest

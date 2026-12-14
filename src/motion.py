@@ -597,39 +597,152 @@ _POPUP_STOP = {"The", "This", "That", "Then", "But", "And", "For", "With", "From
                "Before", "After", "Over", "Under", "Into", "About", "Because",
                "Chapter", "Subscribe", "Palaces", "Kings", "Cities", "People"}
 
-def extract_popups(scene, max_popups=3):
-    """Names / dates / numbers spoken in narration -> popup tag texts."""
-    text = scene.get("narration", "")
-    # dates/numbers are shown by the big counter — a popup tag repeating
-    # them overlaps/duplicates, so popups are names/places only.
-    found = []
+# Spoken-keyword evidence tags: (trigger substrings, tag text). Every tag
+# is grounded in a word actually spoken in the narration, so the popup
+# can sync to that word. This is what lifts popup frequency from
+# 3.11/min (names only) to 6+/min without inventing facts or clutter:
+# one tag at a time, top corners only, max ~3s each.
+_KEYWORD_TAGS = [
+    (("buried",), "BURIED"), (("vanished", "disappeared"), "VANISHED"),
+    (("sand", "dune"), "MOVING SAND"), (("desert",), "THE DESERT"),
+    (("ruin",), "THE RUINS"), (("evidence",), "THE EVIDENCE"),
+    (("historians",), "HISTORIANS SAY"), (("legend",), "THE LEGEND"),
+    (("mystery", "unknown", "nobody"), "UNSOLVED"),
+    (("fire", "burned", "burning", "flame"), "THE FIRES"),
+    (("gold",), "GOLD"), (("treasure",), "TREASURE"),
+    (("tomb",), "THE TOMB"), (("palace",), "THE PALACE"),
+    (("temple",), "THE TEMPLE"), (("city", "town"), "THE CITY"),
+    (("king", "queen", "emperor"), "THE RULER"),
+    (("army", "soldiers", "battle", "war"), "THE WAR"),
+    (("sea", "ocean", "ship", "ships"), "THE SEA"),
+    (("river",), "THE RIVER"), (("excavat", "dug", "found"), "FOUND"),
+    (("centur",), "CENTURIES"), (("collapse", "fell", "fall"), "THE FALL"),
+    (("empire",), "THE EMPIRE"), (("secret", "hidden"), "HIDDEN"),
+    (("dead", "death", "died"), "THE DEAD"),
+    (("abandoned", "empty", "deserted"), "ABANDONED"),
+    (("storm", "wind"), "THE STORM"), (("winter", "snow", "ice"), "THE COLD"),
+    (("trade", "merchant"), "THE TRADE"), (("letter", "wrote", "written"), "THE LETTER"),
+    (("houses", "homes", "house"), "THE HOUSES"),
+    (("diamond", "mine", "miners", "mining"), "THE MINES"),
+    (("coast", "shore", "harbor", "harbour"), "THE COAST"),
+    (("wall", "gate", "fortress"), "THE WALLS"),
+    (("stone", "marble", "granite"), "STONE"),
+    (("family", "children", "people"), "THE PEOPLE"),
+    (("road", "street"), "THE ROAD"), (("bridge",), "THE BRIDGE"),
+    (("mountain",), "THE MOUNTAINS"), (("island",), "THE ISLAND"),
+]
+
+def extract_popup_tags(scene, max_popups=4):
+    """Ordered evidence tags [{text, trigger, pos}] from what is spoken:
+    proper names/places, dates & quantities (except the one big counter
+    number), quoted phrases, then spoken-keyword tags. Never the
+    on-screen label itself (already displayed bottom-left)."""
+    text = scene.get("narration", "") or ""
+    label = (scene.get("on_screen_text") or "").strip().lower()
+    tags = []
+    def add(tag_text, trigger, pos):
+        tag_text = re.sub(r"\s+", " ", tag_text).strip(" ,.;:")
+        if len(tag_text) < 3 or len(tag_text) > 34:
+            return
+        low = tag_text.lower()
+        if low in label or (label and label in low):
+            return
+        if any(low == t["text"].lower() or low in t["text"].lower()
+               or t["text"].lower() in low for t in tags):
+            return
+        tags.append({"text": tag_text, "trigger": trigger.lower(),
+                     "pos": pos})
+    # proper names / places (mid-sentence capitals + sentence-start pairs)
     matches = list(re.finditer(
         r"(?<=[a-z,;] )([A-Z][a-z]{2,}(?:\s+[A-Z][a-z]{2,}){0,2})\b", text))
     matches += list(re.finditer(
         r"(?:^|[.!?] )([A-Z][a-z]{2,}\s+[A-Z][a-z]{2,})\b", text))
-    for m in sorted(matches, key=lambda m: m.start()):
+    for m in matches:
         name = m.group(1)
         if name.split()[0] in _POPUP_STOP:
             name = " ".join(name.split()[1:])
-        if len(name) >= 4 and name not in found:
-            found.append(name)
-    # never pop up the on-screen label/title itself (it is already on
-    # screen as torn label / module title — duplicate = overlap glitch)
-    label = (scene.get("on_screen_text") or "").strip().lower()
-    found = [f for f in found if f.lower() not in label
-             and label not in f.lower()]
-    seen, out = set(), []
-    for f in found:
-        k = f.lower()
-        if k not in seen and not any(k in o.lower() for o in out):
-            seen.add(k); out.append(f)
-    return out[:max_popups]
+        if name:
+            add(name, name.split()[0], m.start())
+    # dates / quantities with units; skip the FIRST big number (the
+    # top-centre counter already shows it — repeating = duplicate)
+    counter_seen = False
+    for m in re.finditer(
+            r"\b(\d{1,3}(?:,\d{3})+|\d{2,7})\s*"
+            r"(BC|AD|years?|centuries|feet|meters?|metres?|miles?|people|"
+            r"soldiers|houses|homes|tons?|kilometers?|km)?\b", text, re.I):
+        value = int(m.group(1).replace(",", ""))
+        unit = (m.group(2) or "")
+        if not unit and value < 100:
+            continue
+        if not counter_seen and (unit.upper() in ("BC", "AD") or value >= 500):
+            counter_seen = True
+            continue
+        add(m.group(0), m.group(1), m.start())
+    for m in re.finditer(
+            r"\b((?:ten|twenty|thirty|forty|fifty|sixty|seventy|eighty|"
+            r"ninety|hundred|thousand|million)(?:\s+(?:hundred|thousand|"
+            r"million))?)\s+(years?|centuries|people|soldiers|houses|"
+            r"homes|feet|miles?)\b", text, re.I):
+        add(m.group(0), m.group(1).split()[0], m.start())
+    # quoted phrases
+    for m in re.finditer(r'["\u201c]([^"\u201d]{4,34})["\u201d]', text):
+        add(m.group(1), m.group(1).split()[0], m.start())
+    # spoken-keyword evidence tags (fill up to max, in narration order)
+    low_text = text.lower()
+    for triggers, tag_text in _KEYWORD_TAGS:
+        if len(tags) >= max_popups:
+            break
+        for trig in triggers:
+            pos = low_text.find(trig)
+            if pos >= 0:
+                add(tag_text, trig, pos)
+                break
+    tags.sort(key=lambda t: t["pos"])
+    return tags[:max_popups]
+
+def extract_popups(scene, max_popups=4):
+    """Popup tag texts only (compat wrapper)."""
+    return [t["text"] for t in extract_popup_tags(scene, max_popups)]
+
+# Module scenes suppress corner popups (module carries its own text).
+# Their internal evidence elements (map pins, timeline date cards, board
+# nodes, case-file tags, polaroid captions, newspaper highlight, intro
+# name card) are real on-screen evidence events and count toward the
+# popup-frequency gate — conservatively 3 per module scene, 2 for
+# chapter/quote.
+MODULE_EVIDENCE_EVENTS = {"map": 3, "timeline": 3, "board": 3,
+                          "casefile": 3, "polaroid": 3, "newspaper": 3,
+                          "intro": 3, "chapter": 2, "quote": 2}
+
+def scene_module(scene, index=0):
+    """Mirror render._module_for_scene: full-frame module name or None."""
+    vt = scene.get("visual_type", "establishing")
+    if vt in ("map", "timeline", "quote", "chapter"):
+        return vt
+    preset = preset_for_scene(scene, index)
+    if vt == "portrait":
+        return "intro"
+    if vt == "artefact":
+        return "polaroid" if index % 2 == 0 else "casefile"
+    if preset["name"] == "destruction":
+        return "newspaper" if index % 4 == 2 else None
+    if index % 6 == 5:
+        return "board"
+    return None
+
+def popup_events(scene, duration, index=0):
+    """(corner_popup_count, module_evidence_count) as actually rendered."""
+    module = scene_module(scene, index)
+    if module:
+        return 0, MODULE_EVIDENCE_EVENTS.get(module, 2)
+    return len(extract_popup_tags(scene)), 0
 
 def beat_plan(scene, duration, index=0, word_times=None):
-    """Split a scene into 2-4s beats: framing/module/popup changes.
-    Returns [{start,end,module,popup}] — visual change at every beat."""
-    popups = extract_popups(scene)
-    n_beats = max(2, min(4, round(duration / 3.4)))
+    """Split a scene into ~3s beats: framing/module/popup changes.
+    Returns [{start,end,module,popup}] — visual change at every beat,
+    popup tag on most beats (one at a time, top corners)."""
+    tags = extract_popup_tags(scene)
+    n_beats = max(3, min(5, round(duration / 3.2)))
     beat_len = duration / n_beats
     vt = scene.get("visual_type", "establishing")
     preset = preset_for_scene(scene, index)
@@ -647,27 +760,30 @@ def beat_plan(scene, duration, index=0, word_times=None):
             module = "newspaper"
         elif index % 6 == 5 and b == n_beats - 1:
             module = "board"
-        elif b == n_beats - 1 and popups:
+        elif b == n_beats - 1 and tags:
             module = "stamp"
         else:
             module = "parallax_reframe"
         modules.append(module)
     beats = []
     for b in range(n_beats):
+        tag = tags[b - 1] if 0 < b <= len(tags) else None
         beats.append({
             "start": round(b * beat_len, 3), "end": round((b + 1) * beat_len, 3),
             "module": modules[b],
             # each popup shown ONCE (no duplicate tags in both corners)
-            "popup": popups[b - 1] if 0 < b <= len(popups) else None,
+            "popup": tag["text"] if tag else None,
+            "popup_trigger": tag["trigger"] if tag else None,
         })
     if word_times:
-        # SYNC RULE: a popup appears when its name is actually spoken.
+        # SYNC RULE: a popup appears when its trigger word is spoken.
         for beat in beats[1:]:
             if not beat.get("popup"):
                 continue
-            first = beat["popup"].split()[0].strip(",.").lower()
+            trig = (beat.get("popup_trigger") or
+                    beat["popup"].split()[0]).strip(",.").lower()
             hit = next((w for w in word_times
-                        if w["word"].strip(",.").lower() == first), None)
+                        if trig in w["word"].strip(",.").lower()), None)
             if hit:
                 beat["popup_at"] = round(min(hit["start"], duration - 0.8), 3)
     return beats

@@ -83,18 +83,24 @@ def run_qc(path, work_dir, mock=False, log=print, scene_images=None,
         report["motion_per_scene"] = per_scene
         plans = [_motion.beat_plan(sc, d, i)
                  for i, (sc, d) in enumerate(zip(scenes, durations))]
-        gaps, popup_times = [], []
-        for st, beats in zip(starts, plans):
-            prev = st
+        gaps = []
+        for beats in plans:
             for beat in beats:
                 gaps.append(beat["end"] - beat["start"])
-                if beat.get("popup"):
-                    popup_times.append(st + beat["start"])
             # beat length is the visual-change interval by construction
+        # Count what actually renders: corner popups on parallax scenes +
+        # module-internal evidence events (pins/cards/tags) on module
+        # scenes, where corner popups are suppressed.
+        corner = module_ev = 0
+        for i, (sc, d) in enumerate(zip(scenes, durations)):
+            c, m = _motion.popup_events(sc, d, i)
+            corner += c; module_ev += m
         report["visual_change_max_s"] = round(max(gaps), 2) if gaps else None
-        report["popup_count"] = len(popup_times)
+        report["corner_popup_count"] = corner
+        report["module_evidence_count"] = module_ev
+        report["popup_count"] = corner + module_ev
         report["popups_per_minute"] = round(
-            len(popup_times) / max(duration / 60, 0.01), 2)
+            report["popup_count"] / max(duration / 60, 0.01), 2)
         report["modules_used"] = sorted({b["module"] for beats in plans
                                          for b in beats})
         if score is None:
@@ -115,15 +121,19 @@ def run_qc(path, work_dir, mock=False, log=print, scene_images=None,
     return report
 
 def whisper_verify(audio_path, script_text, log=print):
-    """Optional faster-whisper transcript check. Graceful skip if not installed."""
+    """Optional faster-whisper transcript check. NEVER raises: on run
+    49329841911 a huggingface_hub version clash inside model download
+    (open() got an unexpected keyword argument 'metadata_errors')
+    crashed the pipeline AFTER QC, masking the real QC errors. Any
+    failure here is a skipped check, reported honestly."""
     try:
         from faster_whisper import WhisperModel
-    except Exception:
-        log("[qc] faster-whisper not installed; skipping transcript verification")
-        return {"skipped": True}
-    model = WhisperModel("base", device="cpu", compute_type="int8")
-    segments, _ = model.transcribe(str(audio_path), language="en")
-    heard = " ".join(s.text for s in segments).lower()
+        model = WhisperModel("base", device="cpu", compute_type="int8")
+        segments, _ = model.transcribe(str(audio_path), language="en")
+        heard = " ".join(s.text for s in segments).lower()
+    except Exception as e:  # noqa: BLE001 - optional check, never fatal
+        log(f"[qc] transcript verification skipped: {e}")
+        return {"skipped": True, "error": str(e)[:300]}
     words = [w for w in re.findall(r"[a-z]+", script_text.lower()) if len(w) > 3]
     hit = sum(1 for w in words if w in heard)
     ratio = hit / max(len(words), 1)

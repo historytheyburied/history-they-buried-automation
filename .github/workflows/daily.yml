@@ -82,5 +82,13 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: daily-${{ steps.slot.outputs.slot }}-output
-          path: output/
+          # Final deliverables only — raw scene WAVs/clips made the
+          # artifact 2.18 GB on run 49329841911.
+          path: |
+            output/daily-${{ steps.slot.outputs.slot }}/video.mp4
+            output/daily-${{ steps.slot.outputs.slot }}/thumbnails/
+            output/daily-${{ steps.slot.outputs.slot }}/*.json
+            output/daily-${{ steps.slot.outputs.slot }}/captions.srt
+            output/daily-${{ steps.slot.outputs.slot }}/contact-sheet.jpg
+          if-no-files-found: ignore
           retention-days: 14

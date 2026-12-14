@@ -334,7 +334,9 @@ class TestSyncAndOverlap(unittest.TestCase):
         beats = beat_plan(scene, 9.0, 0, word_times=wt)
         timed = [b for b in beats if b.get("popup_at") is not None]
         self.assertTrue(timed)
-        self.assertAlmostEqual(timed[0]["popup_at"], 4.0)  # "Ugarit" spoken at 4s
+        ugarit = [b for b in timed if b["popup"] == "Ugarit"]
+        self.assertTrue(ugarit)
+        self.assertAlmostEqual(ugarit[0]["popup_at"], 4.0)  # spoken at 4s
 
     def test_caption_highlight_uses_word_times(self):
         from src import captions
@@ -393,7 +395,7 @@ class TestLlmFixes(unittest.TestCase):
         gc = captured["json"]["generationConfig"]
         self.assertNotIn("temperature", gc)
         self.assertEqual(gc["responseMimeType"], "application/json")
-        self.assertIn("gemini-2.5-flash-lite", captured["url"])
+        self.assertIn("gemini-3.5-flash-lite", captured["url"])
         self.assertEqual(captured["headers"]["x-goog-api-key"], "test-key")
 
     def test_gemini_400_surfaces_body(self):
@@ -440,3 +442,120 @@ class TestLlmFixes(unittest.TestCase):
         ledger = load_ledger()
         self.assertIn("topic-001", {u["topic_id"] for u in ledger["used_topics"]})
         self.assertNotEqual(pick_topic(load_topics(), ledger)["id"], "topic-001")
+
+class TestRun49329841911Fixes(unittest.TestCase):
+    def test_gemini_models_current(self):
+        self.assertEqual(CFG["llm"]["gemini_models"],
+                         ["gemini-3.5-flash-lite", "gemini-3.5-flash"])
+        self.assertEqual(CFG["llm"]["gemini_model"], "gemini-3.5-flash-lite")
+
+    def test_loudnorm_measured_filter(self):
+        from src import audio
+        f = audio._loudnorm_filter({"input_i": "-21.24", "input_tp": "-5.54",
+                                    "input_lra": "2.0", "input_thresh": "-31.0",
+                                    "target_offset": "0.01"})
+        self.assertIn("measured_I=-21.24", f)
+        self.assertIn("linear=true", f)
+        self.assertIn("I=-14:TP=-1.5", f)
+        self.assertEqual(audio._loudnorm_filter(None),
+                         "loudnorm=I=-14:TP=-1.5:LRA=11")
+
+    def test_two_pass_loudnorm_hits_target(self):
+        import subprocess as sp
+        from src import audio
+        with tempfile.TemporaryDirectory() as td:
+            td = Path(td)
+            sp.run(["ffmpeg", "-y", "-v", "error", "-f", "lavfi",
+                    "-i", "sine=frequency=220:duration=12",
+                    "-af", "volume=0.04,tremolo=f=2:d=0.7",
+                    "-ar", "24000", "-ac", "1", str(td / "n.wav")], check=True)
+            bed = audio.synth_bed(td / "bed.wav", 14)
+            out = audio.mix_audio(td / "n.wav", bed, td / "mixed.wav", [],
+                                  log=lambda *a: None)
+            measured = audio.measure_loudnorm(out)
+            self.assertIsNotNone(measured)
+            self.assertTrue(-15.5 <= float(measured["input_i"]) <= -12.5,
+                            measured)
+
+    def test_popup_frequency_six_per_minute(self):
+        from src import motion
+        narr = ("In 1908 the town of Kolmanskop rose from the desert sand, "
+                "and German miners dug for diamonds near the coast. "
+                "Within fifty years the sand buried the houses.")
+        types = ["establishing", "portrait", "artefact", "destruction",
+                 "map", "chapter", "timeline", "quote"]
+        scenes = [{"visual_type": types[i % len(types)], "narration": narr,
+                   "on_screen_text": "Kolmanskop"} for i in range(40)]
+        total = sum(sum(motion.popup_events(sc, 15.0, i))
+                    for i, sc in enumerate(scenes))
+        per_min = total / (40 * 15.0 / 60)
+        self.assertGreaterEqual(per_min, 6, f"{total} events = {per_min}/min")
+        # corner popups never duplicate the on-screen label
+        for sc in scenes:
+            self.assertNotIn("Kolmanskop", motion.extract_popups(sc))
+
+    def test_whisper_verify_never_raises(self):
+        import sys as _sys, types
+        from src import qc
+        fake = types.ModuleType("faster_whisper")
+        def boom(*a, **k):
+            raise TypeError("open() got an unexpected keyword argument "
+                            "'metadata_errors'")
+        fake.WhisperModel = boom
+        old = _sys.modules.get("faster_whisper")
+        _sys.modules["faster_whisper"] = fake
+        try:
+            out = qc.whisper_verify("x.wav", "some script words here",
+                                    log=lambda *a: None)
+        finally:
+            if old is None:
+                _sys.modules.pop("faster_whisper", None)
+            else:
+                _sys.modules["faster_whisper"] = old
+        self.assertTrue(out["skipped"])
+        self.assertIn("metadata_errors", out["error"])
+
+    def test_encode_budget(self):
+        from src import render
+        final = " ".join(render.FINAL_ENCODE)
+        self.assertIn("veryfast", final)
+        self.assertIn("8M", final)          # maxrate cap
+        self.assertIn("160k", final)        # audio
+        # worst case 10 min at cap stays near 600 MB
+        worst_mb = (8.0 + 0.16) * 600 / 8
+        self.assertLess(worst_mb, 650)
+
+    def test_cloudflare_429_retry_then_breaker(self):
+        import os
+        from unittest.mock import patch, MagicMock
+        from src import visuals
+        resp = MagicMock(status_code=429, headers={})
+        visuals._CF_EXHAUSTED = False
+        env = {"CLOUDFLARE_ACCOUNT_ID": "acct", "CLOUDFLARE_API_TOKEN": "tok"}
+        with patch.dict(os.environ, env), \
+             patch.object(visuals.requests, "post", return_value=resp) as post, \
+             patch.object(visuals.time, "sleep", lambda s: None):
+            ok = visuals.cloudflare_image("prompt", Path("/tmp/x.jpg"), CFG,
+                                          log=lambda *a: None)
+            self.assertFalse(ok)
+            self.assertEqual(post.call_count, 3)       # retried with backoff
+            self.assertTrue(visuals._CF_EXHAUSTED)     # breaker tripped
+            ok2 = visuals.cloudflare_image("prompt", Path("/tmp/x.jpg"), CFG,
+                                           log=lambda *a: None)
+            self.assertFalse(ok2)
+            self.assertEqual(post.call_count, 3)       # no more calls burned
+        visuals._CF_EXHAUSTED = False
+
+    def test_trim_package_caps_words(self):
+        from src import llm
+        types = ["establishing", "portrait", "artefact", "destruction",
+                 "map", "chapter", "timeline", "quote"]
+        scenes = [{"narration": " ".join(["word"] * 36),
+                   "visual_type": types[i % len(types)],
+                   "image_prompt": "x", "on_screen_text": "L"}
+                  for i in range(40)]  # 1440 words
+        pkg = {"topic": TOPIC, "scenes": scenes}
+        out = llm.trim_package(pkg, log=lambda *a: None)
+        self.assertLessEqual(llm.package_words(out), 1250)
+        self.assertGreaterEqual(llm.package_words(out), 1000)
+        self.assertGreaterEqual(len({s["visual_type"] for s in out["scenes"]}), 6)

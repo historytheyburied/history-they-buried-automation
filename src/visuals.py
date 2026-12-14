@@ -289,33 +289,60 @@ def re_strip(html):
     import re
     return re.sub(r"<[^>]+>", "", html or "").strip()[:120] or "Wikimedia Commons"
 
-def cloudflare_image(prompt, dest, cfg, log=print):
+# Circuit breaker: once Cloudflare says 429 after retries, stop burning
+# time/quota on every remaining scene this run (quota resets 00:00 UTC).
+_CF_EXHAUSTED = False
+
+def cloudflare_image(prompt, dest, cfg, log=print, attempts=3):
+    """FLUX.1 schnell via Cloudflare Workers AI. On HTTP 429 (rate/quota)
+    retry with backoff (Retry-After honoured, capped); after final 429
+    trip the circuit breaker so later scenes/thumbnail fall back fast
+    instead of each waiting through retries."""
+    global _CF_EXHAUSTED
     acct, token = os.environ.get("CLOUDFLARE_ACCOUNT_ID"), os.environ.get("CLOUDFLARE_API_TOKEN")
     if not acct or not token:
         return False
-    try:
-        # FLUX.1 schnell quirk: prompt + steps ONLY. width/height returns HTTP 400.
-        r = requests.post(
-            f"https://api.cloudflare.com/client/v4/accounts/{acct}/ai/run/{cfg['images']['cloudflare_model']}",
-            headers={"Authorization": f"Bearer {token}"},
-            json={"prompt": prompt + ", cinematic historical documentary illustration, dramatic light, "
-                  "absolutely no text, no letters, no words, no labels, no watermark",
-                  "steps": cfg["images"]["cloudflare_steps"]}, timeout=120)
-        r.raise_for_status()
-        data = r.json()
-        b64 = (data.get("result") or {}).get("image")
-        if not b64:
-            raise ValueError("no image in Cloudflare response")
-        import base64
-        img = Image.open(io.BytesIO(base64.b64decode(b64)))
-        # square output -> centre-crop 16:9, upscale
-        w,h = img.size; th = int(w*9/16)
-        img = img.crop((0,(h-th)//2,w,(h-th)//2+th))
-        _save(img, dest)
-        return True
-    except Exception as e:
-        log(f"[visuals] cloudflare failed ({e}); falling back")
+    if _CF_EXHAUSTED:
+        log("[visuals] cloudflare quota exhausted this run; skipping")
         return False
+    for attempt in range(attempts):
+        try:
+            # FLUX.1 schnell quirk: prompt + steps ONLY. width/height -> 400.
+            r = requests.post(
+                f"https://api.cloudflare.com/client/v4/accounts/{acct}/ai/run/{cfg['images']['cloudflare_model']}",
+                headers={"Authorization": f"Bearer {token}"},
+                json={"prompt": prompt + ", cinematic historical documentary illustration, dramatic light, "
+                      "absolutely no text, no letters, no words, no labels, no watermark",
+                      "steps": cfg["images"]["cloudflare_steps"]}, timeout=120)
+            if r.status_code == 429:
+                if attempt < attempts - 1:
+                    wait = min(int(r.headers.get("Retry-After", 0) or 0) or
+                               (15 * (attempt + 1) ** 2), 90)
+                    log(f"[visuals] cloudflare 429 (rate/quota); "
+                        f"retry {attempt + 2}/{attempts} in {wait}s")
+                    time.sleep(wait)
+                    continue
+                _CF_EXHAUSTED = True
+                log("[visuals] cloudflare 429 after retries: daily quota "
+                    "likely exhausted (resets 00:00 UTC / 05:30 IST); "
+                    "falling back for the rest of this run")
+                return False
+            r.raise_for_status()
+            data = r.json()
+            b64 = (data.get("result") or {}).get("image")
+            if not b64:
+                raise ValueError("no image in Cloudflare response")
+            import base64
+            img = Image.open(io.BytesIO(base64.b64decode(b64)))
+            # square output -> centre-crop 16:9, upscale
+            w,h = img.size; th = int(w*9/16)
+            img = img.crop((0,(h-th)//2,w,(h-th)//2+th))
+            _save(img, dest)
+            return True
+        except Exception as e:
+            log(f"[visuals] cloudflare failed ({e}); falling back")
+            return False
+    return False
 
 def horde_image(prompt, dest, log=print, wait_s=240):
     """AI Horde anonymous fallback (no daily cap, queue-based, slow)."""
@@ -359,6 +386,8 @@ def enhancement_hooks(path, log=print):
 
 
 def build_scene_visuals(pkg, out_dir, cfg, mock=False, log=print):
+    global _CF_EXHAUSTED
+    _CF_EXHAUSTED = False
     normalize_scenes(pkg, log=log)
     out_dir = Path(out_dir); out_dir.mkdir(parents=True, exist_ok=True)
     paths, attributions, sources_used = [], [], []
@@ -447,7 +476,9 @@ def build_thumbnail_base(pkg, out_dir, cfg, images, mock=False, log=print):
         if cloudflare_image(prompt, dest, cfg, log):
             log("[thumbnail] dedicated FLUX base generated")
             return dest, "cloudflare-flux"
-        log("[thumbnail] FLUX base failed; falling back to best scene image")
+        log("[thumbnail] FLUX base failed (quota/rate); falling back to "
+            "best scene image — approved question/context/era-badge "
+            "formula still applied on top")
     base = pick_thumbnail_base(images, pkg["scenes"])
     log(f"[thumbnail] fallback base: {base}")
     return base, "scene-fallback"

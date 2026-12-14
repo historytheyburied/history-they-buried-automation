@@ -11,7 +11,8 @@ Region: {region}
 Hook angle: {hook}
 
 Rules:
-- American English. Narration total 1050-1250 words (7-9 minutes spoken, ~150 wpm).
+- American English. Narration total 1050-1250 words HARD LIMIT (7-9 minutes
+  spoken, ~150 wpm). Over 1250 words is REJECTED just like under 1050.
 - Retention structure (mandatory): 0-5s HOOK = most shocking true fact/question
   first, no intro/logo/welcome. 5-45s SETUP who/where/when, ending on an open
   loop ("But one detail never made sense..."). Chapters of 60-90s: each answers
@@ -25,8 +26,8 @@ Rules:
   so it can pop up on screen at that moment.
 - NEVER invent facts, dates, quotes, statistics, or sources. Separate confirmed facts
   from theories/legends IN the narration ("historians believe...", "legend says...").
-- 36-48 scenes, narration 30-40 words per scene (count: 40 scenes x 30 words
-  = 1200; under 1050 total words is REJECTED). Each scene: narration
+- 34-40 scenes, narration 28-34 words per scene (count: 38 scenes x 31 words
+  = 1178; under 1050 or over 1250 total words is REJECTED). Each scene: narration
   (3-4 sentences), visual_type with AT LEAST 6 distinct types overall and
   these minimums: establishing >=6, portrait >=4, destruction >=3,
   artefact >=3, map >=2, chapter >=3, timeline >=1, quote >=1.
@@ -195,7 +196,7 @@ def expand_package(pkg, topic, cfg, log=print, target=1050):
         words = package_words(pkg)
         if words >= target:
             break
-        need = target + 80 - words
+        need = min(target + 80, 1250) - words
         n = max(2, min(10, -(-need // 38)))
         labels = "; ".join(s.get("on_screen_text", "") for s in pkg["scenes"])[:1200]
         prompt = EXPAND_PROMPT.format(title=topic["title_angle"], era=topic["era"],
@@ -216,6 +217,39 @@ def expand_package(pkg, topic, cfg, log=print, target=1050):
             f"{words} -> {package_words(pkg)} words")
     return pkg
 
+def trim_package(pkg, max_words=1250, min_words=1000, log=print):
+    """Deterministically trim an over-long script to <= max_words.
+    Drops longest non-essential middle scenes first (never hook/finale,
+    keeps >=6 visual types and >=28 scenes); if still long, drops
+    trailing sentences from the longest narrations. Run 49329841911
+    produced 1417 words / 598 s — over the 7-9 min target."""
+    scenes = pkg.get("scenes", [])
+    while package_words(pkg) > max_words and len(scenes) > 28:
+        types = {}
+        for sc in scenes:
+            types[sc.get("visual_type")] = types.get(sc.get("visual_type"), 0) + 1
+        candidates = [i for i in range(2, len(scenes) - 2)
+                      if types.get(scenes[i].get("visual_type"), 0) > 1
+                      and scenes[i].get("visual_type") not in
+                      ("chapter", "map", "timeline")]
+        if not candidates:
+            break
+        drop = max(candidates,
+                   key=lambda i: len(scenes[i].get("narration", "").split()))
+        if package_words(pkg) - len(scenes[drop]["narration"].split()) < min_words:
+            break
+        log(f"[llm] trimming scene {drop} "
+            f"({len(scenes[drop]['narration'].split())} words) for length cap")
+        scenes.pop(drop)
+    while package_words(pkg) > max_words:
+        longest = max(scenes, key=lambda sc: len(sc.get("narration", "").split()))
+        sents = re.split(r"(?<=[.!?])\s+", longest["narration"].strip())
+        if len(sents) <= 2:
+            break
+        longest["narration"] = " ".join(sents[:-1])
+    pkg["scenes"] = scenes
+    return pkg
+
 def generate_package(topic, cfg, log=print):
     """Gemini (flash-lite, then flash) primary, Groq, OpenRouter :free fallback.
     Expands the script until it reaches the 1050-word floor."""
@@ -225,5 +259,8 @@ def generate_package(topic, cfg, log=print):
     if package_words(pkg) < 1050:
         log(f"[llm] package only {package_words(pkg)} words; expanding")
         pkg = expand_package(pkg, topic, cfg, log)
+    if package_words(pkg) > 1250:
+        log(f"[llm] package {package_words(pkg)} words over 1250 cap; trimming")
+        pkg = trim_package(pkg, log=log)
     log(f"[llm] final package {package_words(pkg)} words, {len(pkg['scenes'])} scenes")
     return pkg

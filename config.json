@@ -48,10 +48,10 @@
   ]
  },
  "llm": {
-  "gemini_model": "gemini-2.5-flash-lite",
+  "gemini_model": "gemini-3.5-flash-lite",
   "gemini_models": [
-   "gemini-2.5-flash-lite",
-   "gemini-2.5-flash"
+   "gemini-3.5-flash-lite",
+   "gemini-3.5-flash"
   ],
   "groq_model": "openai/gpt-oss-120b",
   "max_retries": 2,
@@ -80,9 +80,9 @@
  "video": {
   "fps": 30,
   "height": 1080,
-  "scenes_max": 60,
+  "scenes_max": 48,
   "scenes_min": 28,
-  "script_words_max": 1300,
+  "script_words_max": 1250,
   "script_words_min": 1000,
   "target_minutes_max": 9,
   "target_minutes_min": 7,

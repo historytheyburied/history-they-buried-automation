@@ -44,5 +44,11 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: test-video-output
-          path: output/test
+          path: |
+            output/test/video.mp4
+            output/test/thumbnails/
+            output/test/*.json
+            output/test/captions.srt
+            output/test/contact-sheet.jpg
+          if-no-files-found: ignore
           retention-days: 14
