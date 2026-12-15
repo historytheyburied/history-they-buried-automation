@@ -144,6 +144,16 @@ class TestVisualRules(unittest.TestCase):
             self.assertEqual(visuals.consecutive_duplicates([a, b, c]), [1])
             self.assertEqual(visuals.consecutive_duplicates([a, c]), [])
 
+    def test_visual_quality_gate_blocks_pillow_fallback_flood(self):
+        # 2026-12-15 noon: Cloudflare 429 -> 27/33 pillow-fallback scenes
+        # rendered a silhouette-only video that QC passed. Gate must block.
+        bad = ["pillow-fallback"] * 27 + ["pillow-card"] * 6
+        with self.assertRaises(RuntimeError):
+            visuals.assert_visual_quality(bad)
+        good = ["cloudflare-flux"] * 27 + ["pillow-card"] * 6
+        visuals.assert_visual_quality(good)  # no raise
+        visuals.assert_visual_quality(bad, mock=True)  # mock exempt
+
     def test_map_prompt_no_labels(self):
         p = visuals.scene_prompt({"visual_type": "map", "image_prompt": "trade routes map"})
         self.assertIn("no text", p); self.assertIn("no place names", p)

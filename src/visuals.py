@@ -385,8 +385,16 @@ def cloudflare_image(prompt, dest, cfg, log=print, attempts=3):
                     time.sleep(wait)
                     continue
                 _CF_EXHAUSTED = True
+                try:
+                    errs = (r.json() or {}).get("errors") or []
+                    detail = "; ".join(
+                        f"{e.get('code', '')} {e.get('message', '')}".strip()
+                        for e in errs)[:300]
+                except Exception:
+                    detail = r.text[:200]
                 log("[visuals] cloudflare 429 after retries: daily quota "
                     "likely exhausted (resets 00:00 UTC / 05:30 IST); "
+                    f"API detail: {detail}; "
                     "falling back for the rest of this run")
                 return False
             r.raise_for_status()
@@ -446,6 +454,23 @@ def enhancement_hooks(path, log=print):
     log("[enhance] Depth Anything parallax not installed; using Ken Burns motion")
     return done
 
+
+
+def assert_visual_quality(sources, mock=False):
+    """Refuse to render/upload a video whose scenes are mostly local
+    Pillow silhouette fallbacks (image provider quota exhausted).
+    Intended dossier cards (pillow-card) are capped separately and OK;
+    pillow-fallback means a real scene image could not be obtained."""
+    if mock or not sources:
+        return
+    fallback = sum(1 for s in sources if s == "pillow-fallback")
+    allowed = max(2, round(len(sources) * 0.2))
+    if fallback > allowed:
+        raise RuntimeError(
+            f"visual quality gate: {fallback}/{len(sources)} scenes are "
+            f"pillow-fallback silhouettes (allowed {allowed}); image "
+            "provider quota/rate blocker — refusing to render or upload "
+            "a degraded video")
 
 def build_scene_visuals(pkg, out_dir, cfg, mock=False, log=print):
     global _CF_EXHAUSTED

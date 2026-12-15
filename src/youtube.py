@@ -10,7 +10,15 @@ def access_token():
         "client_secret": os.environ["YOUTUBE_CLIENT_SECRET"],
         "refresh_token": os.environ["YOUTUBE_REFRESH_TOKEN"],
         "grant_type": "refresh_token"})
-    r.raise_for_status()
+    if not r.ok:
+        try:
+            err = r.json()
+            detail = f"{err.get('error', '')}: {err.get('error_description', '')}".strip(': ')
+        except Exception:
+            detail = r.text[:200]
+        raise RuntimeError(
+            f"YouTube OAuth token refresh failed HTTP {r.status_code} {detail} "
+            "(refresh token revoked/expired or client mismatch; owner must re-authorize)")
     return r.json()["access_token"]
 
 def _auth(token):

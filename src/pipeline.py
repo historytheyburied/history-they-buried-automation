@@ -45,6 +45,12 @@ def run(mode="test", slot="noon", mock=False, no_upload=False, output_dir=None,
                     f"(video {u['video_id']}); skipping duplicate run")
                 return {"skipped": True, "publish_at": target,
                         "video_id": u["video_id"], "uploaded": False}
+    if mode == "daily" and not no_upload and not mock:
+        # Fail fast (before script/render) if YouTube auth is broken, so a
+        # dead refresh token never burns image quota or an hour of render.
+        from . import youtube as _yt
+        _yt.access_token()
+        log("[pipeline] youtube OAuth preflight OK")
     topic = pick_topic(topics, ledger, topic_id)
     log(f"[pipeline] mode={mode} slot={slot} mock={mock} topic={topic['id']} {topic['title_angle']}")
 
@@ -60,6 +66,8 @@ def run(mode="test", slot="noon", mock=False, no_upload=False, output_dir=None,
 
     images, attributions, visual_sources = visuals.build_scene_visuals(
         pkg, out / "scenes", cfg, mock=mock, log=log)
+    visuals.assert_visual_quality(visual_sources, mock=mock)
+    log(f"[visuals] quality gate OK: {visual_sources}")
     voice_paths, durations, voice_used = voice.synthesize_scenes(
         pkg["scenes"], out / "voice", cfg, mock=mock, log=log)
     voice.narration_gate(voice_used, durations, pkg["scenes"], mock=mock)
@@ -147,6 +155,11 @@ def run(mode="test", slot="noon", mock=False, no_upload=False, output_dir=None,
               "output_dir": str(out), "voice_used": voice_used, "mock": mock,
               "uploaded": False, "video_id": None, "publish_at": None}
 
+    if mode == "daily" and not no_upload and thumb_source != "cloudflare-flux":
+        raise RuntimeError(
+            "thumbnail gate: dedicated shocked-face FLUX base unavailable "
+            f"(source={thumb_source}); refusing to upload with a fallback "
+            "thumbnail that breaks the approved formula")
     if mode == "daily" and not no_upload:
         from . import youtube
         publish_at = publish_at_iso(slot, min_lead_minutes=cfg["publish"]["min_lead_minutes"], offset_days=publish_offset_days)
