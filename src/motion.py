@@ -61,6 +61,8 @@ def preset_for_scene(scene, index=0):
     text = _scene_text(scene)
     if vt in ("map", "timeline", "quote", "chapter"):
         name = vt
+    elif vt in ("split", "counter", "route", "verdict"):
+        name = "map"  # still preset; anim2 module carries the motion
     elif any(w in text for w in DESTRUCTION_WORDS):
         name = "destruction"
     elif vt in PRESETS:
@@ -91,6 +93,15 @@ def transition_for_scene(scene, index=0):
         return "fadeblack"
     if preset["name"] == "timeline":
         return "wipeleft"
+    vt = scene.get("visual_type", "")
+    if vt == "split":
+        return "wipeleft"
+    if vt == "counter":
+        return "zoomin"
+    if vt == "route":
+        return "circleopen"
+    if vt == "verdict":
+        return "fadeblack"
     return ("smoothleft", "slideleft", "dissolve", "smoothright",
             "fade", "slideright")[index % 6]
 
@@ -712,12 +723,15 @@ def extract_popups(scene, max_popups=4):
 # chapter/quote.
 MODULE_EVIDENCE_EVENTS = {"map": 3, "timeline": 3, "board": 3,
                           "casefile": 3, "polaroid": 3, "newspaper": 3,
-                          "intro": 3, "chapter": 2, "quote": 2}
+                          "intro": 3, "chapter": 2, "quote": 2,
+                          # anim2 upgrade modules (2026-12-21)
+                          "split": 3, "counter": 3, "route": 3, "verdict": 3}
 
 def scene_module(scene, index=0):
     """Mirror render._module_for_scene: full-frame module name or None."""
     vt = scene.get("visual_type", "establishing")
-    if vt in ("map", "timeline", "quote", "chapter"):
+    if vt in ("map", "timeline", "quote", "chapter",
+              "split", "counter", "route", "verdict"):
         return vt
     preset = preset_for_scene(scene, index)
     if vt == "portrait":
@@ -748,7 +762,8 @@ def beat_plan(scene, duration, index=0, word_times=None):
     preset = preset_for_scene(scene, index)
     modules = []
     for b in range(n_beats):
-        if vt in ("map", "timeline", "quote", "chapter"):
+        if vt in ("map", "timeline", "quote", "chapter",
+                  "split", "counter", "route", "verdict"):
             module = vt
         elif b == 0:
             module = "parallax"

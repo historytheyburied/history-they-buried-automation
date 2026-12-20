@@ -1,4 +1,4 @@
-import math, shutil, struct, subprocess, wave
+import math, os, shutil, struct, subprocess, wave
 from pathlib import Path
 
 def wav_duration(path):
@@ -10,14 +10,40 @@ def _to_wav(src, dest):
                    check=True)
     return dest
 
+_KOKORO_PIPE = None
+_KOKORO_ONNX_PIPE = None
+
 def kokoro_tts(text, dest, voice="am_adam"):
+    global _KOKORO_PIPE
     from kokoro import KPipeline  # optional dep
     import soundfile as sf
-    pipe = KPipeline(lang_code="a")
+    if _KOKORO_PIPE is None:
+        _KOKORO_PIPE = KPipeline(lang_code="a")
+    pipe = _KOKORO_PIPE
     chunks = [audio for _, _, audio in pipe(text, voice=voice, speed=0.95)]
     import numpy as np
     sf.write(str(dest), np.concatenate(chunks), 24000)
     return f"kokoro:{voice}"
+
+def kokoro_onnx_tts(text, dest, voice="am_adam"):
+    """Real Kokoro voice via ONNX runtime (no torch). Model files come
+    from KOKORO_ONNX_MODEL / KOKORO_ONNX_VOICES env paths (cache them in
+    Actions); raises if unset so the caller falls through honestly."""
+    model = os.environ.get("KOKORO_ONNX_MODEL", "")
+    voices = os.environ.get("KOKORO_ONNX_VOICES", "")
+    if not (model and voices and Path(model).exists() and Path(voices).exists()):
+        raise RuntimeError("kokoro-onnx model files not configured")
+    global _KOKORO_ONNX_PIPE
+    from kokoro_onnx import Kokoro
+    import soundfile as sf
+    if _KOKORO_ONNX_PIPE is None:
+        _KOKORO_ONNX_PIPE = Kokoro(model, voices)
+    pipe = _KOKORO_ONNX_PIPE
+    if voice not in pipe.get_voices():
+        raise RuntimeError(f"kokoro-onnx voice unavailable: {voice}")
+    samples, sr = pipe.create(text, voice=voice, speed=0.95, lang="en-us")
+    sf.write(str(dest), samples, sr)
+    return f"kokoro-onnx:{voice}"
 
 def edge_tts(text, dest, voice="en-US-ChristopherNeural"):
     import asyncio, edge_tts
@@ -66,6 +92,8 @@ def synthesize_scenes(scenes, out_dir, cfg, mock=False, log=print):
     """Per-scene narration WAVs. Returns (paths, durations, voice_used)."""
     out_dir = Path(out_dir); out_dir.mkdir(parents=True, exist_ok=True)
     paths, durations, voice_used = [], [], None
+    chosen_provider = None
+    failed_providers = set()
     for i, scene in enumerate(scenes):
         dest = out_dir / f"voice-{i:02d}.wav"
         text = scene["narration"]
@@ -78,14 +106,28 @@ def synthesize_scenes(scenes, out_dir, cfg, mock=False, log=print):
                     "narration-content gate relaxed for mock only")
         else:
             attempts = [("kokoro", lambda: kokoro_tts(text, dest, cfg["voice"]["kokoro_voice"])),
+                        ("kokoro-onnx", lambda: kokoro_onnx_tts(text, dest, cfg["voice"]["kokoro_voice"])),
                         ("edge-tts", lambda: edge_tts(text, dest, cfg["voice"]["edge_voice"])),
                         ("gtts", lambda: gtts_tts(text, dest))]
+            # Stick to the first provider that worked so one video never
+            # mixes voices mid-way; remember failures so a dead provider
+            # is not retried (and its model reloaded) on every scene.
+            if chosen_provider:
+                attempts.sort(key=lambda a: a[0] != chosen_provider)
             last = None
             for name, fn in attempts:
+                if name in failed_providers:
+                    continue
                 try:
-                    voice_used = fn(); break
+                    voice_used = fn()
+                    chosen_provider = name
+                    break
                 except Exception as e:
-                    last = e; log(f"[voice] {name} failed ({e}); trying next")
+                    last = e
+                    failed_providers.add(name)
+                    if chosen_provider == name:
+                        chosen_provider = None
+                    log(f"[voice] {name} failed ({e}); trying next")
             else:
                 raise RuntimeError(f"All TTS providers failed: {last}")
         dur = wav_duration(dest)
@@ -105,7 +147,7 @@ def concat_wavs(paths, dest):
     return dest
 
 
-ALLOWED_REAL_VOICES = ("kokoro:", "edge-tts:", "gtts:")
+ALLOWED_REAL_VOICES = ("kokoro:", "kokoro-onnx:", "edge-tts:", "gtts:")
 
 def narration_gate(voice_used, durations, scenes, mock=False):
     """Real runs must FAIL without real narration. Placeholder/mock/espeak

@@ -29,10 +29,21 @@ Rules:
 - 34-40 scenes, narration 28-34 words per scene (count: 38 scenes x 31 words
   = 1178; under 1050 or over 1250 total words is REJECTED). Each scene: narration
   (3-4 sentences), visual_type with AT LEAST 6 distinct types overall and
-  these minimums: establishing >=6, portrait >=4, destruction >=3,
-  artefact >=3, map >=2, chapter >=3, timeline >=1, quote >=1.
+  these minimums: establishing >=5, portrait >=4, destruction >=2,
+  artefact >=3, map >=1, chapter >=3, timeline >=1, quote >=1,
+  split 1-2, route 1-2, counter 1-2, verdict exactly 1 (final scene only).
   visual_type values: establishing, destruction, portrait, artefact, map,
-  timeline, quote, chapter.
+  timeline, quote, chapter, split, route, counter, verdict.
+  Animation modules: split = before/after wipe on a destruction or
+  contrast beat, include split_labels: two short labels (e.g.
+  ["BEFORE", "AFTER"]). route = animated route map, include places:
+  2-5 place names, and every place must be named in that scene's
+  narration itself. counter = full-frame date counter, include
+  counter: [start_year, end_year, "BC"] and BOTH years must be stated
+  in that scene's narration itself. verdict = final scene only,
+  include stamp_word (e.g. "UNSOLVED") only if the narration supports
+  it. Anim2 scenes (split, route, counter, verdict) total 5-7 and are
+  NEVER back to back; same type at least 5 scenes apart.
   NEVER use chart or diagram scenes and never invent statistics or numbers for
   visuals. Card scenes (map, timeline, quote, chapter) total AT MOST 8 scenes;
   all other scenes are cinematic visuals. Timeline scenes must include
@@ -190,8 +201,10 @@ Rules: American English; each narration 35-45 words, 3-4 short sentences;
 deepen evidence, daily life, competing theories (labelled as theories) and
 consequences -- NEVER invent facts, dates, quotes or statistics; separate
 confirmed facts from legend in the narration. visual_type mix across the new
-scenes: portrait, destruction, map, chapter, timeline, quote, artefact,
-establishing (at least 4 distinct). image_prompt cinematic, absolutely no
+scenes: portrait, destruction, map, route, counter, split, chapter,
+timeline, quote, artefact, establishing (at least 4 distinct; route
+places and counter years must be stated in the narration itself;
+never verdict, these insert before the finale). image_prompt cinematic, absolutely no
 text/letters/labels in image. These scenes insert before the finale, so do
 NOT write a conclusion, CTA or subscribe line."""
 

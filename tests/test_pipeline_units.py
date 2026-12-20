@@ -646,3 +646,193 @@ class TestDuplicateFallbackAndWhisperPin(unittest.TestCase):
         timeout = post.call_args.kwargs["timeout"]
         read = timeout[1] if isinstance(timeout, tuple) else timeout
         self.assertLessEqual(read, 240)
+
+class TestAnim2Upgrade(unittest.TestCase):
+    def test_counter_counts_down_bc(self):
+        from src import anim2
+        self.assertEqual(anim2.counter_value_at(1400, 1150, 0), 1400)
+        self.assertEqual(anim2.counter_value_at(1400, 1150, 1), 1150)
+        mid = anim2.counter_value_at(1400, 1150, 0.5)
+        self.assertTrue(1150 < mid < 1400)
+
+    def test_wipe_sweeps_then_settles(self):
+        from src import anim2
+        self.assertLess(anim2.wipe_x_at(1280, 0), anim2.wipe_x_at(1280, 0.78))
+        self.assertLess(anim2.wipe_x_at(1280, 1.0), anim2.wipe_x_at(1280, 0.78))
+
+    def test_new_modules_registered(self):
+        from src import motion
+        for vt in ("split", "counter", "route", "verdict"):
+            scene = {"visual_type": vt, "narration": "Ugarit burned."}
+            self.assertEqual(motion.scene_module(scene), vt)
+            beats = motion.beat_plan(scene, 9.0, 0)
+            self.assertTrue(all(b["module"] == vt for b in beats))
+            corner, module_events = motion.popup_events(scene, 9.0, 0)
+            self.assertEqual(corner, 0)  # module text zone only, no overlap
+            self.assertGreaterEqual(module_events, 3)
+
+    def test_counter_module_needs_scene_numbers(self):
+        from src import anim2
+        with tempfile.TemporaryDirectory() as td:
+            out = anim2.module_clip(
+                "counter", {"visual_type": "counter"}, [],
+                Path(td) / "c.mp4", 2.0, log=lambda *a: None)
+            self.assertIsNone(out)  # never invents a number
+
+    def test_kokoro_onnx_gate_and_unconfigured(self):
+        import os
+        from src import voice
+        self.assertTrue(voice.narration_gate(
+            "kokoro-onnx:am_adam", [5.0], [{"narration": "one two three"}]))
+        old = {k: os.environ.pop(k, None)
+               for k in ("KOKORO_ONNX_MODEL", "KOKORO_ONNX_VOICES")}
+        try:
+            with tempfile.TemporaryDirectory() as td:
+                with self.assertRaises(RuntimeError):
+                    voice.kokoro_onnx_tts("hello", Path(td) / "x.wav")
+        finally:
+            for k, v in old.items():
+                if v is not None:
+                    os.environ[k] = v
+
+class TestAnim2DailyWiring(unittest.TestCase):
+    def _full_pkg(self, with_data=True):
+        types = ["establishing", "portrait", "artefact", "destruction",
+                 "establishing", "chapter", "portrait", "artefact"]
+        scenes = []
+        for i in range(38):
+            scenes.append({
+                "narration": (f"Scene {i} tells how the old world changed, "
+                              "with evidence, daily life, and one open "
+                              "question for the viewer to consider now."),
+                "visual_type": types[i % len(types)],
+                "image_prompt": f"ancient scene {i}",
+                "on_screen_text": f"Beat {i}"})
+        if with_data:
+            scenes[4].update(visual_type="destruction",
+                             narration="The palace burned and the city fell "
+                                       "silent, its streets empty after "
+                                       "the fire destroyed the old order.")
+            scenes[8].update(visual_type="timeline",
+                             narration="In 1400 BC the palaces stood strong. "
+                                       "By 1150 BC that age was gone and "
+                                       "the trade roads had collapsed.",
+                             timeline_dates=["1400 BC", "1150 BC"])
+            scenes[12].update(visual_type="map",
+                              narration="From Ugarit to Hattusa and on to "
+                                        "Mycenae, letters and grain moved "
+                                        "across a connected sea world.")
+            scenes[20].update(visual_type="destruction",
+                              narration="Once a busy harbour, now the "
+                                        "warehouses stood empty and silent "
+                                        "after the harbour was abandoned.")
+            scenes[24].update(visual_type="timeline",
+                              narration="Around 1200 BC the fires spread. "
+                                        "By 1100 BC whole kingdoms had "
+                                        "vanished from the written record.",
+                              timeline_dates=["1200 BC", "1100 BC"])
+            scenes[28].update(visual_type="map",
+                              narration="Babylon and Nineveh watched the "
+                                        "same roads, while Jerusalem and "
+                                        "Tyre guarded the coast beyond.")
+        return {"topic": TOPIC, "scenes": scenes,
+                "chapters": ["One", "Two", "Three", "Four", "Five"],
+                "sources": ["Source A", "Source B"],
+                "seo": {"title": "Who Burned Them?",
+                        "thumbnail_question": "WHO BURNED THEM?"}}
+
+    def test_full_length_wiring_counts_spacing_idempotent(self):
+        from src import visuals
+        pkg = self._full_pkg()
+        visuals.normalize_scenes(pkg, log=lambda *a: None)
+        scenes = pkg["scenes"]
+        counts = {t: sum(1 for s in scenes if s["visual_type"] == t)
+                  for t in visuals.ANIM2_TYPES}
+        self.assertEqual(counts, {"split": 2, "route": 2,
+                                  "counter": 2, "verdict": 1}, counts)
+        self.assertEqual(scenes[-1]["visual_type"], "verdict")
+        anim2_idx = [i for i, s in enumerate(scenes)
+                     if s["visual_type"] in visuals.ANIM2_TYPES]
+        for a, b in zip(anim2_idx, anim2_idx[1:]):
+            self.assertGreaterEqual(b - a, 2)
+        for s in scenes:
+            if s["visual_type"] == "counter":
+                self.assertEqual(visuals.counter_for_scene(s), s["counter"])
+            if s["visual_type"] == "route":
+                for place in s["places"]:
+                    self.assertIn(place.lower(), s["narration"].lower())
+        cards = [s for s in scenes if s["visual_type"] in visuals.CARD_TYPES]
+        self.assertLessEqual(len(cards), visuals.max_cards(len(scenes)))
+        before = [(i, s["visual_type"]) for i, s in enumerate(scenes)
+                  if s["visual_type"] in visuals.ANIM2_TYPES]
+        visuals.normalize_scenes(pkg, log=lambda *a: None)
+        after = [(i, s["visual_type"]) for i, s in enumerate(scenes)
+                 if s["visual_type"] in visuals.ANIM2_TYPES]
+        self.assertEqual(before, after)  # idempotent, no extra modules
+
+    def test_no_data_no_invented_counter_or_route(self):
+        from src import visuals
+        pkg = self._full_pkg(with_data=False)
+        visuals.normalize_scenes(pkg, log=lambda *a: None)
+        scenes = pkg["scenes"]
+        types = [s["visual_type"] for s in scenes]
+        self.assertNotIn("counter", types)
+        self.assertNotIn("route", types)
+        self.assertEqual(types.count("split"), 2)
+        self.assertEqual(types.count("verdict"), 1)
+        self.assertEqual(scenes[-1]["visual_type"], "verdict")
+        self.assertFalse(any(s.get("counter") for s in scenes))
+
+    def test_invalid_llm_anim2_reverted(self):
+        from src import visuals
+        pkg = self._full_pkg(with_data=False)
+        scenes = pkg["scenes"]
+        scenes[6].update(visual_type="counter", counter=[999, 111, "BC"])
+        scenes[14].update(visual_type="route", places=["Atlantis", "El Dorado"])
+        scenes[18].update(visual_type="verdict")
+        visuals.normalize_scenes(pkg, log=lambda *a: None)
+        self.assertNotEqual(scenes[6]["visual_type"], "counter")
+        self.assertNotEqual(scenes[14]["visual_type"], "route")
+        self.assertNotEqual(scenes[18]["visual_type"], "verdict")
+        self.assertEqual(scenes[-1]["visual_type"], "verdict")
+
+    def test_quality_gate_accepts_wired_package(self):
+        from src import visuals
+        pkg = self._full_pkg()
+        # pad narrations into the 1050-1250 word real-script window
+        for s in pkg["scenes"]:
+            s["narration"] = (s["narration"] + " Historians weigh the "
+                              "evidence carefully before drawing any "
+                              "conclusion about what really happened here.")
+        visuals.normalize_scenes(pkg, log=lambda *a: None)
+        self.assertIsInstance(script_gates(pkg, CFG, mock=False), list)
+
+    def test_voice_provider_sticks_and_failure_not_retried(self):
+        import wave as wave_mod
+        from unittest.mock import patch
+        from src import voice
+        calls = {"kokoro": 0, "onnx": 0, "edge": 0}
+        def fail_kokoro(text, dest, voice="am_adam"):
+            calls["kokoro"] += 1
+            raise RuntimeError("torch unavailable")
+        def ok_onnx(text, dest, voice="am_adam"):
+            calls["onnx"] += 1
+            with wave_mod.open(str(dest), "wb") as w:
+                w.setnchannels(1); w.setsampwidth(2); w.setframerate(24000)
+                w.writeframes(b"\x00\x00" * 24000)
+            return f"kokoro-onnx:{voice}"
+        def edge(text, dest, voice="x"):
+            calls["edge"] += 1
+            raise AssertionError("edge must not run once onnx sticks")
+        scenes = [{"narration": "one two three four five"} for _ in range(3)]
+        cfg = {"voice": {"kokoro_voice": "am_adam",
+                         "edge_voice": "en-US-ChristopherNeural"}}
+        with tempfile.TemporaryDirectory() as td, \
+             patch.object(voice, "kokoro_tts", side_effect=fail_kokoro), \
+             patch.object(voice, "kokoro_onnx_tts", side_effect=ok_onnx), \
+             patch.object(voice, "edge_tts", side_effect=edge):
+            _, durations, used = voice.synthesize_scenes(
+                scenes, Path(td), cfg, mock=False, log=lambda *a: None)
+        self.assertEqual(used, "kokoro-onnx:am_adam")
+        self.assertEqual(calls, {"kokoro": 1, "onnx": 3, "edge": 0})
+        self.assertEqual(len(durations), 3)

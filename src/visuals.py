@@ -193,6 +193,273 @@ def timeline_dates(scene, topic=None):
                      (topic or {}).get("hook", ""), (topic or {}).get("era", "")])
     return extract_dates(text)[:5]
 
+# ---- anim2 daily wiring (approved sample, 2026-12-21) ----
+# split/route/counter/verdict must appear in real full-length videos,
+# not only in the sample tool. Selection is deterministic and data-safe:
+# counter years and route places come only from the scene's own
+# narration / on-screen text / explicit scene fields; if that data is
+# missing the scene keeps an existing dossier module instead.
+ANIM2_TYPES = {"split", "counter", "route", "verdict"}
+ANIM2_CAPS = {"split": 2, "route": 2, "counter": 2, "verdict": 1}
+_CONTRAST_WORDS = ("burn", "fire", "fell", "fall", "collapse", "ruin",
+                   "destroy", "vanish", "abandon", "before", "after",
+                   "once", "now", "empty", "silent", "buried", "lost")
+
+def _scene_years(scene):
+    """[(year, suffix)] stated in scene data, chronological, de-duped."""
+    text = " ".join([scene.get("narration", ""),
+                     scene.get("on_screen_text", ""),
+                     " ".join(str(d) for d in scene.get("timeline_dates") or [])])
+    found = []
+    for m in re.finditer(r"\b(?:c\.\s*)?(\d{3,4})\s*(BC|AD)\b", text, re.I):
+        found.append((int(m.group(1)), m.group(2).upper()))
+    if not found:
+        for m in re.finditer(r"\b(1\d{3}|20\d{2})\b", text):
+            found.append((int(m.group(1)), ""))
+    seen, uniq = set(), []
+    for y, s in found:
+        if (y, s) not in seen:
+            seen.add((y, s)); uniq.append((y, s))
+    return sorted(uniq, key=lambda ys: -ys[0] if ys[1] == "BC" else ys[0])
+
+def counter_for_scene(scene):
+    """[start, end, suffix] from scene years only, or None. An explicit
+    scene['counter'] is honoured only if both years are stated in the
+    scene data — the planner never invents a number."""
+    years = _scene_years(scene)
+    explicit = scene.get("counter")
+    if explicit:
+        try:
+            start, end = int(explicit[0]), int(explicit[1])
+            suffix = str(explicit[2] if len(explicit) > 2 else "").upper()
+            stated = {(y, s) for y, s in years}
+            if (start, suffix) in stated and (end, suffix) in stated \
+                    and start != end:
+                return [start, end, suffix]
+        except Exception:
+            pass
+    by_suffix = {}
+    for y, s in years:
+        by_suffix.setdefault(s, []).append(y)
+    best = None
+    for suffix, ys in by_suffix.items():
+        if len(ys) >= 2:
+            cand = [ys[0], ys[-1], suffix]
+            if best is None or abs(cand[1] - cand[0]) > abs(best[1] - best[0]):
+                best = cand
+    return best
+
+def places_for_scene(scene):
+    """Route places stated in the scene, in spoken order. Explicit
+    scene['places'] entries must also be named in the narration or
+    on-screen text; otherwise known geo places are matched from the
+    narration itself. Never invents a pin."""
+    text = " ".join([scene.get("narration", ""),
+                     scene.get("on_screen_text", "")])
+    low = text.lower()
+    explicit = [str(p).strip() for p in scene.get("places") or []
+                if str(p).strip() and str(p).strip().lower() in low]
+    if len(explicit) >= 2:
+        return explicit[:5]
+    from .motion import _PLACE_GEO
+    hits = []
+    for name in _PLACE_GEO:
+        pos = low.find(name)
+        if pos >= 0:
+            hits.append((pos, name.title()))
+    hits.sort()
+    out = []
+    for _, name in hits:
+        if name not in out:
+            out.append(name)
+    return out[:5]
+
+def _anim2_spacing_ok(scenes, idx, vt):
+    for j, s in enumerate(scenes):
+        if j == idx or s.get("visual_type") not in ANIM2_TYPES:
+            continue
+        if abs(j - idx) < 2:
+            return False  # never two anim2 modules back to back
+        if s.get("visual_type") == vt and abs(j - idx) < 5:
+            return False
+    return True
+
+def _revert_anim2(scene, idx):
+    vt = scene.get("visual_type")
+    scene["visual_type"] = {"route": "map", "counter": "timeline"}.get(
+        vt, "artefact" if idx % 2 else "establishing")
+    if not scene.get("image_prompt"):
+        scene["image_prompt"] = (scene.get("on_screen_text") or
+                                 "ancient ruins, dramatic light")
+
+def assign_anim2_scenes(scenes, log=print):
+    """Wire split/route/counter/verdict into a full-length scene list.
+
+    Typical 34-40 scene video: split x2 (contrast/destruction beats),
+    route x1-2 (map beats naming >=2 places), counter x1-2 (timeline
+    beats stating >=2 years), verdict x1 (final scene) = 5-7 anim2
+    scenes, never consecutive, same type >=5 scenes apart. Route and
+    counter are data-gated: without stated places/years they stay as
+    map/timeline modules. Idempotent: normalize_scenes runs twice in
+    the pipeline and must not keep adding modules. Returns changes."""
+    n = len(scenes)
+    if n < 20:
+        return 0
+    changes = 0
+    # 1) Validate anim2 scenes the LLM already chose; revert invalid,
+    #    excess, adjacent or misplaced ones to dossier modules.
+    counts = {}
+    for i, scene in enumerate(scenes):
+        vt = scene.get("visual_type")
+        if vt not in ANIM2_TYPES:
+            continue
+        valid = True
+        if vt == "verdict" and i != n - 1:
+            valid = False
+        elif vt == "counter":
+            counter = counter_for_scene(scene)
+            if counter:
+                scene["counter"] = counter
+            else:
+                valid = False
+        elif vt == "route":
+            places = places_for_scene(scene)
+            if len(places) >= 2:
+                scene["places"] = places
+            else:
+                valid = False
+        elif vt == "split" and not scene.get("split_labels"):
+            scene["split_labels"] = ["BEFORE", "AFTER"]
+        if valid and counts.get(vt, 0) >= ANIM2_CAPS[vt]:
+            valid = False
+        if valid and not _anim2_spacing_ok(
+                scenes[:i] + [{}] + scenes[i + 1:], i, vt):
+            # spacing against earlier kept anim2 scenes only
+            valid = all(
+                not (s.get("visual_type") in ANIM2_TYPES and
+                     (abs(j - i) < 2 or
+                      (s.get("visual_type") == vt and abs(j - i) < 5)))
+                for j, s in enumerate(scenes[:i]))
+        if not valid:
+            _revert_anim2(scene, i)
+            changes += 1
+            log(f"[visuals] anim2: scene {i} {vt} invalid/excess, "
+                f"reverted to {scene['visual_type']}")
+        else:
+            counts[vt] = counts.get(vt, 0) + 1
+
+    def type_counts():
+        c = {}
+        for s in scenes:
+            c[s.get("visual_type")] = c.get(s.get("visual_type"), 0) + 1
+        return c
+
+    def donor_ok(i, vt):
+        """Do not steal the last scene of a type, except semantic
+        replacements (map->route, timeline->counter)."""
+        cur = scenes[i].get("visual_type")
+        if cur in ANIM2_TYPES or cur in ("chapter", "quote"):
+            return False
+        if (cur, vt) in (("map", "route"), ("timeline", "counter")):
+            return True
+        return type_counts().get(cur, 0) > 1
+
+    def pick(vt, candidates):
+        """candidates: [(score, idx)] best first; apply caps/spacing."""
+        made = 0
+        for _, i in sorted(candidates, reverse=True):
+            if counts.get(vt, 0) >= ANIM2_CAPS[vt]:
+                break
+            if scenes[i].get("visual_type") in ANIM2_TYPES:
+                continue
+            if not donor_ok(i, vt) or not _anim2_spacing_ok(scenes, i, vt):
+                continue
+            scenes[i]["visual_type"] = vt
+            if vt == "counter":
+                scenes[i]["counter"] = counter_for_scene(scenes[i])
+            elif vt == "route":
+                scenes[i]["places"] = places_for_scene(scenes[i])
+            elif vt == "split" and not scenes[i].get("split_labels"):
+                scenes[i]["split_labels"] = ["BEFORE", "AFTER"]
+            if vt != "route" and not scenes[i].get("image_prompt"):
+                scenes[i]["image_prompt"] = (
+                    scenes[i].get("on_screen_text") or
+                    "ancient ruins, dramatic light")
+            counts[vt] = counts.get(vt, 0) + 1
+            made += 1
+            log(f"[visuals] anim2: scene {i} -> {vt}")
+        return made
+
+    # 2) Verdict finale: exactly the last scene.
+    if counts.get("verdict", 0) == 0:
+        last = scenes[-1]
+        if last.get("visual_type") != "verdict":
+            last["visual_type"] = "verdict"
+            if not last.get("image_prompt"):
+                last["image_prompt"] = (last.get("on_screen_text") or
+                                        "ancient ruins at dusk")
+            counts["verdict"] = 1
+            changes += 1
+            log(f"[visuals] anim2: scene {n - 1} -> verdict (finale)")
+    # An anim2 scene directly before the verdict would be back-to-back.
+    if n >= 2 and scenes[-2].get("visual_type") in ANIM2_TYPES:
+        _revert_anim2(scenes[-2], n - 2)
+        counts = {}
+        for s in scenes:
+            if s.get("visual_type") in ANIM2_TYPES:
+                counts[s["visual_type"]] = counts.get(s["visual_type"], 0) + 1
+        changes += 1
+
+    # 3) Counter from timeline/date beats, spread across the video.
+    cands = []
+    for i, s in enumerate(scenes[:-1]):
+        counter = counter_for_scene(s)
+        if not counter:
+            continue
+        score = abs(counter[1] - counter[0]) / 1000.0
+        if s.get("visual_type") == "timeline":
+            score += 10
+        # prefer beats near 1/4 and 2/3 through the video
+        score -= min(abs(i - n * 0.25), abs(i - n * 0.66)) / n
+        cands.append((score, i))
+    changes += pick("counter", cands)
+
+    # 4) Route from map/place beats naming at least two places.
+    cands = []
+    for i, s in enumerate(scenes[:-1]):
+        places = places_for_scene(s)
+        if len(places) < 2:
+            continue
+        score = len(places)
+        if s.get("visual_type") == "map":
+            score += 10
+        score -= min(abs(i - n * 0.35), abs(i - n * 0.75)) / n
+        cands.append((score, i))
+    changes += pick("route", cands)
+
+    # 5) Split on destruction/contrast beats, one early, one mid/late.
+    cands = []
+    for i, s in enumerate(scenes[:-1]):
+        text = (s.get("narration", "") + " " +
+                s.get("on_screen_text", "")).lower()
+        contrast = sum(w in text for w in _CONTRAST_WORDS)
+        score = contrast
+        if s.get("visual_type") == "destruction":
+            score += 10
+        elif s.get("visual_type") in ("establishing", "artefact"):
+            score += 2
+        else:
+            continue
+        score -= min(abs(i - max(1, n // 6)), abs(i - (2 * n // 3))) / n
+        cands.append((score, i))
+    changes += pick("split", cands)
+
+    total = sum(1 for s in scenes if s.get("visual_type") in ANIM2_TYPES)
+    by_type = {t: sum(1 for s in scenes if s.get("visual_type") == t)
+               for t in sorted(ANIM2_TYPES)}
+    log(f"[visuals] anim2 daily wiring: {total} scenes {by_type}")
+    return changes
+
 def normalize_scenes(pkg, log=print):
     """Convert chart/diagram scenes to FLUX visuals and cap Pillow cards at
     max 8 of 40 (20%). Mutates pkg['scenes'] in place; returns change count."""
@@ -222,6 +489,7 @@ def normalize_scenes(pkg, log=print):
                 changes += 1
         log(f"[visuals] card cap: {len(card_idx)} cards -> {cap} kept, rest converted to visuals")
     changes += ensure_variety(scenes, log)
+    changes += assign_anim2_scenes(scenes, log=log)
     return changes
 
 VARIETY_ORDER = ["portrait", "destruction", "map", "chapter", "timeline", "quote"]
@@ -499,7 +767,10 @@ def build_scene_visuals(pkg, out_dir, cfg, mock=False, log=print):
             if attempt:
                 prompt += f", different camera angle and composition, variation {attempt}"
             varied_seed = seed + attempt * 1000003
-            if scene.get("visual_type") in CARD_TYPES or mock:
+            # route is a parchment module: no scene image needed, so it
+            # must not burn image-provider quota (pillow-card source).
+            if scene.get("visual_type") in CARD_TYPES \
+                    or scene.get("visual_type") == "route" or mock:
                 img = pillow_card(scene, varied_seed, topic=pkg.get("topic"))
                 if attempt:
                     img = _force_variation(img, varied_seed, strength=attempt)
@@ -551,7 +822,9 @@ def build_scene_visuals(pkg, out_dir, cfg, mock=False, log=print):
 
 # ---- thumbnail base ----
 _TYPE_PRIORITY = {"portrait": 50, "artefact": 45, "establishing": 35,
-                  "map": 5, "timeline": 0, "quote": 0, "chapter": 0}
+                  "destruction": 40, "split": 30, "verdict": 15,
+                  "map": 5, "route": 5, "counter": 5,
+                  "timeline": 0, "quote": 0, "chapter": 0}
 
 def _detail_score(path):
     try:

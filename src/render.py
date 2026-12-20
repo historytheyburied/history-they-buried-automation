@@ -12,7 +12,7 @@ Transitions are whip/flash/wipe/zoom xfade variants — no default dissolve.
 import subprocess
 from pathlib import Path
 from PIL import Image, ImageDraw, ImageFont
-from . import motion
+from . import anim2, motion
 from .config import ROOT, font_path
 
 W, H, FPS = 1920, 1080, 30
@@ -53,7 +53,8 @@ def _scene_filter(i, scene, dur, preset, beats, assets, work, topic=None):
     parts = []
     label_in = "[0:v]"
     vt = scene.get("visual_type", "establishing")
-    is_module = vt in ("map", "timeline", "quote", "chapter")
+    is_module = vt in ("map", "timeline", "quote", "chapter",
+                       "split", "counter", "route", "verdict")
     direction = preset["direction"]
     ease = _ease_expr("t", dur + XFADE)
     if is_module:
@@ -132,7 +133,8 @@ def _scene_filter(i, scene, dur, preset, beats, assets, work, topic=None):
             f":enable='between(t,{t0:.2f},{min(beat['end'], t0 + 3.2):.2f})'[withtag{b}]")
         cur = f"[withtag{b}]"; nxt += 1
     # stamp slam on destruction / mystery beats
-    if preset["name"] == "destruction" or "unsolved" in str(scene.get("narration", "")).lower():
+    if not is_module and (preset["name"] == "destruction"
+                          or "unsolved" in str(scene.get("narration", "")).lower()):
         word = motion.stamp_word(scene)
         stamp = motion.stamp_png(word, work / f"stamp-{i:02d}.png")
         with Image.open(stamp) as im:
@@ -160,7 +162,8 @@ def _scene_filter(i, scene, dur, preset, beats, assets, work, topic=None):
 
 def _module_for_scene(i, scene, beats):
     vt = scene.get("visual_type", "establishing")
-    if vt in ("map", "timeline", "quote", "chapter"):
+    if vt in ("map", "timeline", "quote", "chapter",
+              "split", "counter", "route", "verdict"):
         return vt
     for beat in beats:
         if beat["module"] in ("intro", "polaroid", "casefile", "board", "newspaper"):
@@ -197,6 +200,13 @@ def render_video(scene_images, scenes, durations, audio_path, ass_path, dest,
             base_input = motion.animated_card_clip(
                 scene, img, work / f"card-{i:02d}.mp4", clip_dur,
                 topic=topic, log=log)
+        elif module in ("split", "counter", "route", "verdict"):
+            # split's right side is the NEXT illustration, not itself
+            neighbours = [img, scene_images[min(i+1, len(scene_images)-1)],
+                          scene_images[max(i-1, 0)]]
+            base_input = anim2.module_clip(
+                module, scene, neighbours, work / f"anim2-{i:02d}.mp4",
+                clip_dur, log=log)
         elif module in ("chapter", "board", "newspaper", "polaroid",
                         "casefile", "intro"):
             neighbours = [img, scene_images[max(i-1, 0)],
@@ -211,7 +221,8 @@ def render_video(scene_images, scenes, durations, audio_path, ass_path, dest,
             module = None
         # module clips already carry their own text; treat as module base
         eff_scene = dict(scene)
-        if is_clip and module not in ("map", "timeline", "quote", "chapter"):
+        if is_clip and module not in ("map", "timeline", "quote", "chapter",
+                                      "split", "counter", "route", "verdict"):
             eff_scene["visual_type"] = "chapter"  # reuse module-base path, no label
             eff_scene["on_screen_text"] = ""
         extra_inputs, fc = _scene_filter(i, eff_scene, dur, preset, beats,

@@ -164,7 +164,7 @@ def build_ass(cues, scenes=None, durations=None, word_times=None):
                         rf"{{\an2{entry}}}{text}")
             # counter starts at the spoken year/number, not scene start
             found = (extract_counter(scene.get("narration", ""))
-                     if scene.get("visual_type") not in ("timeline", "map", "chapter")
+                     if scene.get("visual_type") not in ("timeline", "map", "chapter", "counter", "route")
                      else None)
             if found:
                 needle = str(found[0])
@@ -195,7 +195,7 @@ def build_ass(cues, scenes=None, durations=None, word_times=None):
     if scenes and durations:
         t = 0.0
         for scene, dur in zip(scenes, durations):
-            if scene.get("visual_type") not in ("timeline", "map", "chapter"):
+            if scene.get("visual_type") not in ("timeline", "map", "chapter", "counter", "route"):
                 lines += _counter_events(t, scene.get("narration", ""))
             # chapter title decode is rendered by the dossier module clip;
             # ASS chapter events would duplicate it

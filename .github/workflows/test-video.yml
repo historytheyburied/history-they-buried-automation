@@ -23,11 +23,34 @@ jobs:
       - name: Install Python deps
         run: |
           pip install -r requirements.txt
-          pip install kokoro soundfile || echo "Kokoro optional install failed; Edge TTS fallback will be used"
+          pip install kokoro soundfile || echo "Kokoro optional install failed; Kokoro-ONNX/Edge TTS fallback will be used"
+          pip install "kokoro-onnx>=0.4,<0.7" soundfile || echo "Kokoro-ONNX optional install failed; existing voice chain unchanged"
+      - name: Cache Kokoro-ONNX model (free, ~338 MB)
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/kokoro-onnx
+          key: kokoro-onnx-model-files-v1.0
+      - name: Download Kokoro-ONNX model if not cached
+        continue-on-error: true
+        run: |
+          mkdir -p ~/.cache/kokoro-onnx
+          cd ~/.cache/kokoro-onnx
+          base=https://github.com/thewh1teagle/kokoro-onnx/releases/download/model-files-v1.0
+          fetch() {  # download to .tmp, verify, then move: a partial
+            # file must never poison the cache for later runs
+            [ -f "$1" ] && echo "$2  $1" | sha256sum -c - && return 0
+            curl -fL --retry 3 -o "$1.tmp" "$base/$1"
+            echo "$2  $1.tmp" | sha256sum -c -
+            mv "$1.tmp" "$1"
+          }
+          fetch kokoro-v1.0.onnx 7d5df8ecf7d4b1878015a32686053fd0eebe2bc377234608764cc0ef3636a6c5
+          fetch voices-v1.0.bin bca610b8308e8d99f32e6fe4197e7ec01679264efed0cac9140fe9c29f1fbf7d
       - name: Unit tests
         run: python -m unittest discover -s tests -v
       - name: Build test video (never uploads)
         env:
+          KOKORO_ONNX_MODEL: /home/runner/.cache/kokoro-onnx/kokoro-v1.0.onnx
+          KOKORO_ONNX_VOICES: /home/runner/.cache/kokoro-onnx/voices-v1.0.bin
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
           GROQ_API_KEY: ${{ secrets.GROQ_API_KEY }}
           OPENROUTER_API_KEY: ${{ secrets.OPENROUTER_API_KEY }}

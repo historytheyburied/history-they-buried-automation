@@ -1,5 +1,11 @@
 # Heavy / optional quality upgrades. The pipeline runs without these and logs what it skipped.
 kokoro>=0.9
+# Kokoro-ONNX: same approved am_adam voice without torch. Model files
+# (kokoro-v1.0.onnx + voices-v1.0.bin, ~338 MB) are NOT in this repo;
+# workflows download them free from the kokoro-onnx GitHub release
+# and cache them. Torch kokoro stays primary (proven on Actions);
+# ONNX is the logged fallback before edge-tts.
+kokoro-onnx>=0.4,<0.7
 soundfile>=0.12
 # faster-whisper 1.2.1 passes metadata_errors to PyAV av.open(),
 # removed in PyAV 19 -> pin av<19 until a fixed release ships.
