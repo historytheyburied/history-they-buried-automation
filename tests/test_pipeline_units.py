@@ -796,6 +796,41 @@ class TestAnim2DailyWiring(unittest.TestCase):
         self.assertNotEqual(scenes[18]["visual_type"], "verdict")
         self.assertEqual(scenes[-1]["visual_type"], "verdict")
 
+    def test_card_cap_reapplied_after_anim2_reverts(self):
+        # Regression (run 50865027418): invalid LLM route/counter scenes
+        # revert to map/timeline cards AFTER the first card cap, pushing
+        # cards to 11 > cap 7 and failing the quality hard gate.
+        from src import visuals
+        pkg = self._full_pkg(with_data=False)
+        scenes = pkg["scenes"][:37]
+        pkg["scenes"] = scenes
+        card_cycle = ["map", "timeline", "quote", "chapter"]
+        for i, s in enumerate(scenes):
+            if i % 3 == 0:
+                s["visual_type"] = card_cycle[(i // 3) % len(card_cycle)]
+        for i in (3, 9, 15, 21):  # route without stated places: invalid
+            scenes[i].update(visual_type="route",
+                             places=["Atlantis", "El Dorado"])
+        for i in (6, 12, 18, 24):  # counter without stated years: invalid
+            scenes[i].update(visual_type="counter", counter=[999, 111, "BC"])
+        visuals.normalize_scenes(pkg, log=lambda *a: None)
+        cards = [s for s in scenes if s["visual_type"] in visuals.CARD_TYPES]
+        self.assertLessEqual(len(cards), visuals.max_cards(len(scenes)))
+        self.assertGreaterEqual(
+            len({s["visual_type"] for s in scenes}), 6)
+        counts = {t: sum(1 for s in scenes if s["visual_type"] == t)
+                  for t in visuals.ANIM2_TYPES}
+        for vt, cap in visuals.ANIM2_CAPS.items():
+            self.assertLessEqual(counts[vt], cap, counts)
+        self.assertEqual(scenes[-1]["visual_type"], "verdict")
+        anim2_idx = [i for i, s in enumerate(scenes)
+                     if s["visual_type"] in visuals.ANIM2_TYPES]
+        for a, b in zip(anim2_idx, anim2_idx[1:]):
+            self.assertGreaterEqual(b - a, 2)
+        before = [s["visual_type"] for s in scenes]
+        visuals.normalize_scenes(pkg, log=lambda *a: None)
+        self.assertEqual(before, [s["visual_type"] for s in scenes])
+
     def test_quality_gate_accepts_wired_package(self):
         from src import visuals
         pkg = self._full_pkg()

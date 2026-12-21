@@ -460,6 +460,47 @@ def assign_anim2_scenes(scenes, log=print):
     log(f"[visuals] anim2 daily wiring: {total} scenes {by_type}")
     return changes
 
+def _cap_cards(scenes, log=print):
+    """Cap Pillow card scenes at max_cards(); convert excess to FLUX
+    visuals. Keeps an even spread and at least one of each card type
+    present (when the cap allows) so visual variety is preserved.
+    Returns change count."""
+    card_idx = [i for i, s in enumerate(scenes)
+                if s.get("visual_type") in CARD_TYPES]
+    cap = max_cards(len(scenes))
+    if len(card_idx) <= cap:
+        return 0
+    keep = set()
+    # One of each card type present first (variety), earliest occurrence.
+    for vt in ("map", "chapter", "timeline", "quote"):
+        if len(keep) >= cap:
+            break
+        for i in card_idx:
+            if scenes[i].get("visual_type") == vt:
+                keep.add(i)
+                break
+    # Fill remaining slots with an even spread over the card scenes.
+    if cap > 1:
+        for j in range(cap):
+            if len(keep) >= cap:
+                break
+            keep.add(card_idx[round(j * (len(card_idx) - 1) / (cap - 1))])
+    for i in card_idx:  # rounding collisions: fill in order
+        if len(keep) >= cap:
+            break
+        keep.add(i)
+    changes = 0
+    for i in card_idx:
+        if i not in keep:
+            scenes[i]["visual_type"] = "artefact" if i % 2 else "establishing"
+            if not scenes[i].get("image_prompt"):
+                scenes[i]["image_prompt"] = (scenes[i].get("on_screen_text") or
+                                             "ancient city ruins, dramatic light")
+            changes += 1
+    log(f"[visuals] card cap: {len(card_idx)} cards -> {cap} kept, "
+        f"rest converted to visuals")
+    return changes
+
 def normalize_scenes(pkg, log=print):
     """Convert chart/diagram scenes to FLUX visuals and cap Pillow cards at
     max 8 of 40 (20%). Mutates pkg['scenes'] in place; returns change count."""
@@ -475,21 +516,14 @@ def normalize_scenes(pkg, log=print):
                                          "ancient ruins and artefacts, dramatic light")
             changes += 1
             log(f"[visuals] scene {i}: banned {vt} converted to {scene['visual_type']}")
-    card_idx = [i for i, s in enumerate(scenes) if s.get("visual_type") in CARD_TYPES]
-    cap = max_cards(len(scenes))
-    if len(card_idx) > cap:
-        # Keep an even spread of cards; convert the rest to FLUX visuals.
-        keep = {card_idx[round(j * (len(card_idx) - 1) / (cap - 1))] for j in range(cap)} if cap > 1 else {card_idx[0]}
-        for i in card_idx:
-            if i not in keep:
-                scenes[i]["visual_type"] = "artefact" if i % 2 else "establishing"
-                if not scenes[i].get("image_prompt"):
-                    scenes[i]["image_prompt"] = (scenes[i].get("on_screen_text") or
-                                                 "ancient city ruins, dramatic light")
-                changes += 1
-        log(f"[visuals] card cap: {len(card_idx)} cards -> {cap} kept, rest converted to visuals")
+    changes += _cap_cards(scenes, log)
     changes += ensure_variety(scenes, log)
     changes += assign_anim2_scenes(scenes, log=log)
+    # assign_anim2_scenes reverts invalid route/counter scenes to
+    # map/timeline cards, which can push cards back over the cap
+    # (run 50865027418: 11 cards > cap 7). Re-apply the cap last so
+    # the quality hard gate sees a compliant scene list.
+    changes += _cap_cards(scenes, log)
     return changes
 
 VARIETY_ORDER = ["portrait", "destruction", "map", "chapter", "timeline", "quote"]
