@@ -9,7 +9,7 @@ Examples:
 import argparse, json, sys
 from pathlib import Path
 
-from . import align, audio, captions, llm, mockdata, motion, qc, render, seo, thumbnail, visuals, voice
+from . import align, audio, captions, llm, mockdata, motion, qc, render, repair, seo, thumbnail, visuals, voice
 from .config import ROOT, load_config
 from .quality import script_gates
 from .scheduling import publish_at_iso
@@ -55,6 +55,10 @@ def run(mode="test", slot="noon", mock=False, no_upload=False, output_dir=None,
     log(f"[pipeline] mode={mode} slot={slot} mock={mock} topic={topic['id']} {topic['title_angle']}")
 
     pkg = mockdata.mock_package(topic) if mock else llm.generate_package(topic, cfg, log)
+    # Deterministic formatting repairs first (thumbnail question, title,
+    # chapters, scene count, missing fields...) so a small LLM miss
+    # never kills the run at the gate; gates themselves stay hard.
+    repair.repair_package(pkg, cfg, log=log, mock=mock)
     visuals.normalize_scenes(pkg, log=log)  # ban charts, cap cards (hard gate next)
     warnings = script_gates(pkg, cfg, mock=mock)
     for w in warnings:

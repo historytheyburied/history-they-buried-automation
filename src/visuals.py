@@ -524,6 +524,13 @@ def normalize_scenes(pkg, log=print):
     # (run 50865027418: 11 cards > cap 7). Re-apply the cap last so
     # the quality hard gate sees a compliant scene list.
     changes += _cap_cards(scenes, log)
+    # Anim2 conversion / card cap can in edge cases drop variety below
+    # the gate's 6 types; repair only then (never add cards for their
+    # own sake when variety is already fine).
+    if len(scenes) >= 20 and \
+            len({s.get("visual_type", "") for s in scenes}) < 6:
+        changes += ensure_variety(scenes, log)
+        changes += _cap_cards(scenes, log)
     return changes
 
 VARIETY_ORDER = ["portrait", "destruction", "map", "chapter", "timeline", "quote"]
@@ -552,29 +559,47 @@ def ensure_variety(scenes, log=print):
     counts = {}
     for s in scenes:
         counts[s.get("visual_type", "")] = counts.get(s.get("visual_type", ""), 0) + 1
-    donors = [i for i, s in enumerate(scenes)
-              if s.get("visual_type") in ("artefact", "establishing")
-              and counts[s["visual_type"]] > 3]
-    # evenly spread donor picks
-    donors.sort(key=lambda i: (i % 5, i))
     changes = 0
     for vt in missing:
         if len({s.get("visual_type", "") for s in scenes}) >= 6 and vt in ("quote",):
             pass  # still add quote if a donor remains; harmless variety
-        if vt in CARD_TYPES and cards >= cap:
-            continue
+        # Donor tiers: excess artefact/establishing first, then any
+        # non-anim2 type with >=3 scenes (keep >=2); a missing card
+        # type at the card cap swaps a duplicated card type instead,
+        # so variety is repaired without breaching the cap.
+        def _donors():
+            tiers = [[], [], []]
+            for i, s in enumerate(scenes):
+                cur = s.get("visual_type", "")
+                if i == 0 or i == len(scenes) - 1 or cur in ANIM2_TYPES:
+                    continue
+                if cur in ("artefact", "establishing") and counts[cur] > 3:
+                    tiers[0].append(i)
+                elif vt in CARD_TYPES and cards >= cap \
+                        and cur in CARD_TYPES and counts[cur] >= 2:
+                    tiers[1].append(i)
+                elif counts.get(cur, 0) >= 3:
+                    tiers[2].append(i)
+            for tier in tiers:  # evenly spread donor picks
+                tier.sort(key=lambda i: (i % 5, i))
+            return tiers[0] + tiers[1] + tiers[2]
         picked = None
-        for i in list(donors):
-            if counts[scenes[i]["visual_type"]] > 3:
-                picked = i; break
-        if picked is None:
+        for i in _donors():
+            cur = scenes[i]["visual_type"]
+            if vt in CARD_TYPES and cards >= cap and cur not in CARD_TYPES:
+                continue
+            picked = i
             break
-        donors.remove(picked)
+        if picked is None:
+            continue
+        was_card = scenes[picked]["visual_type"] in CARD_TYPES
         counts[scenes[picked]["visual_type"]] -= 1
         scenes[picked]["visual_type"] = vt
         counts[vt] = counts.get(vt, 0) + 1
-        if vt in CARD_TYPES:
+        if vt in CARD_TYPES and not was_card:
             cards += 1
+        elif was_card and vt not in CARD_TYPES:
+            cards -= 1
         base = scenes[picked].get("image_prompt") or scenes[picked].get("on_screen_text") or "ancient ruins"
         scenes[picked]["image_prompt"] = base + _TYPE_PROMPT.get(vt, "")
         if vt == "timeline" and not scenes[picked].get("timeline_dates"):

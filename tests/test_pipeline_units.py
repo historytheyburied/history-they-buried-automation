@@ -935,3 +935,118 @@ class TestAnim2DailyWiring(unittest.TestCase):
         self.assertEqual(used, "kokoro-onnx:am_adam")
         self.assertEqual(calls, {"kokoro": 1, "onnx": 3, "edge": 0})
         self.assertEqual(len(durations), 3)
+
+class TestGateRepair(unittest.TestCase):
+    """Run 50877938625 died on thumbnail_question > 4 words. Every
+    repairable gate field must be fixed deterministically before the
+    gate; sources / short script stay hard fails (never invented)."""
+
+    def _pkg(self, n=37, words=30):
+        types = ["establishing", "portrait", "artefact", "destruction",
+                 "chapter", "quote", "map", "timeline"]
+        scenes = []
+        for i in range(n):
+            base = (f"Scene {i} tells how the old world changed with "
+                    "evidence and daily life while one open question "
+                    "remained for every viewer to consider carefully. "
+                    "Historians weigh the surviving records before "
+                    "drawing conclusions about what happened there.")
+            narration = " ".join(base.split()[:words]) \
+                if words <= len(base.split()) else base + " " + " ".join(
+                    [f"beat{i}"] * (words - len(base.split()))) + "."
+            scenes.append({"narration": narration,
+                           "visual_type": types[i % len(types)],
+                           "image_prompt": f"ancient scene {i}",
+                           "on_screen_text": f"Beat {i}",
+                           "animation": "zoom_in",
+                           "transition": "crossfade", "sfx": "wind"})
+        return {"topic": TOPIC, "scenes": scenes,
+                "chapters": ["One", "Two", "Three", "Four", "Five"],
+                "sources": ["Source A", "Source B"],
+                "seo": {"title": "Who Burned Them?",
+                        "thumbnail_question": "WHO BURNED THEM?"}}
+
+    def _repair_and_gate(self, pkg):
+        from src import repair, visuals
+        repair.repair_package(pkg, CFG, log=lambda *a: None)
+        visuals.normalize_scenes(pkg, log=lambda *a: None)
+        return script_gates(pkg, CFG, mock=False)
+
+    def test_thumbnail_question_trim(self):
+        from src.repair import fix_thumbnail_question as fix
+        self.assertEqual(fix("WHO REALLY BURIED THE GOLDEN CITY?"),
+                         "WHO BURIED GOLDEN CITY?")
+        self.assertEqual(fix("WHAT HAPPENED TO THE LOST CITY?"),
+                         "WHAT HAPPENED LOST CITY?")
+        self.assertEqual(fix("THE CITY THAT VANISHED IN ONE NIGHT"),
+                         "CITY VANISHED ONE NIGHT")
+        self.assertEqual(fix("WHO BURNED THEM?"), "WHO BURNED THEM?")
+        self.assertEqual(
+            fix("VANISHED?", ("The City the Desert Swallowed Whole",)),
+            "CITY DESERT SWALLOWED WHOLE?")
+        for q in ("A B C D E F G?", "", "ONE"):
+            self.assertTrue(2 <= len(fix(q, ("Lost Empire Falls",))
+                                     .split()) <= 4)
+
+    def test_all_repairable_fields_pass_gate(self):
+        import copy
+        pkg = self._pkg()
+        pkg["seo"]["thumbnail_question"] = \
+            "WHO REALLY BURIED THE GOLDEN CITY OF SAND?"
+        pkg["seo"]["thumbnail_variants"] = [
+            {"question": "WHAT HAPPENED TO THE LOST CITY BENEATH SAND?"}]
+        pkg["seo"]["title"] = ("The Empire That Vanished Overnight and "
+                               "the City Beneath the Desert Sand That "
+                               "Nobody Could Ever Find Again Anywhere")
+        pkg["chapters"] = ["Only One"]
+        pkg["sources"] = "Source A; Source B"  # string, not list
+        pkg["scenes"][0]["narration"] = "A city vanished overnight."
+        pkg["scenes"][3]["narration"] = pkg["scenes"][4]["narration"]
+        pkg["scenes"][5].pop("image_prompt")
+        pkg["scenes"][6].pop("on_screen_text")
+        pkg["scenes"][7]["visual_type"] = "aerial-drone-shot"
+        pkg["scenes"][8]["visual_type"] = "chart"
+        pkg["scenes"][9]["animation"] = "spin"
+        pkg["scenes"][9]["sfx"] = "explosion"
+        self.assertIsInstance(self._repair_and_gate(pkg), list)
+        self.assertTrue(2 <= len(pkg["seo"]["thumbnail_question"]
+                                 .split()) <= 4)
+        self.assertLessEqual(len(pkg["seo"]["title"]), 95)
+        self.assertGreaterEqual(len(pkg["chapters"]), 3)
+        self.assertEqual(pkg["sources"], ["Source A", "Source B"])
+        # Idempotent: second repair+normalize changes nothing.
+        from src import repair, visuals
+        before = copy.deepcopy(pkg)
+        repair.repair_package(pkg, CFG, log=lambda *a: None)
+        visuals.normalize_scenes(pkg, log=lambda *a: None)
+        self.assertEqual(before, pkg)
+
+    def test_scene_count_low_split_and_high_merge(self):
+        low = self._pkg(n=20, words=55)
+        self.assertIsInstance(self._repair_and_gate(low), list)
+        self.assertGreaterEqual(len(low["scenes"]), 28)
+        high = self._pkg(n=55, words=21)
+        self.assertIsInstance(self._repair_and_gate(high), list)
+        self.assertLessEqual(len(high["scenes"]), 48)
+
+    def test_hard_fails_stay_hard(self):
+        pkg = self._pkg()
+        pkg["sources"] = ["Only One Real Source", "", "  "]
+        with self.assertRaises(QualityGateError):
+            self._repair_and_gate(pkg)
+        short = self._pkg(words=10)
+        with self.assertRaises(QualityGateError):
+            self._repair_and_gate(short)
+
+    def test_variety_repair_at_card_cap(self):
+        from src import visuals
+        pkg = self._pkg(n=40)
+        for i, s in enumerate(pkg["scenes"]):
+            s["visual_type"] = ("map" if i % 5 == 0 else
+                                "artefact" if i % 2 else "establishing")
+        visuals.normalize_scenes(pkg, log=lambda *a: None)
+        types = {s["visual_type"] for s in pkg["scenes"]}
+        self.assertGreaterEqual(len(types), 6, types)
+        cards = [s for s in pkg["scenes"]
+                 if s["visual_type"] in visuals.CARD_TYPES]
+        self.assertLessEqual(len(cards), visuals.max_cards(40))
