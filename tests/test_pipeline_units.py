@@ -389,6 +389,70 @@ class TestLlmFixes(unittest.TestCase):
             with self.assertRaises(RuntimeError):
                 llm._openai_compat("p", "https://x", "k", "m")
 
+    def test_429_503_fail_fast_to_next_model(self):
+        # Run 50867947129: Gemini 503 x2 each, OpenRouter 429 retried --
+        # ~31 min burned. 429/503 must move to the next model at once.
+        from unittest.mock import MagicMock, patch
+        import copy, os
+        from src import llm
+        cfg = copy.deepcopy(CFG)
+        cfg["llm"]["openrouter_models"] = ["model-a:free", "model-b:free",
+                                           "model-c:free"]
+        def resp(status, content=None):
+            r = MagicMock(status_code=status, text="err")
+            r.json.return_value = {"choices": [{"message": {"content": content}}]}
+            return r
+        calls = []
+        def fake_post(url, headers=None, json=None, timeout=None):
+            calls.append(json["model"])
+            return {"model-a:free": resp(503), "model-b:free": resp(429),
+                    "model-c:free": resp(200, "ok")}[json["model"]]
+        env = {"OPENROUTER_API_KEY": "k"}
+        with patch.dict(os.environ, env, clear=False), \
+             patch.object(llm.requests, "post", side_effect=fake_post):
+            os.environ.pop("GEMINI_API_KEY", None)
+            os.environ.pop("GROQ_API_KEY", None)
+            text, name = llm.generate_text("p", cfg, log=lambda *a: None)
+        self.assertEqual(text, "ok")
+        self.assertEqual(calls, ["model-a:free", "model-b:free", "model-c:free"])
+
+    def test_empty_content_still_retries_same_model(self):
+        from unittest.mock import MagicMock, patch
+        import copy, os
+        from src import llm
+        cfg = copy.deepcopy(CFG)
+        cfg["llm"]["openrouter_models"] = ["model-a:free"]
+        def resp(content):
+            r = MagicMock(status_code=200, text="")
+            r.json.return_value = {"choices": [{"message": {"content": content}}]}
+            return r
+        calls = []
+        def fake_post(url, headers=None, json=None, timeout=None):
+            calls.append(json["model"])
+            return resp(None if len(calls) == 1 else "ok")
+        with patch.dict(os.environ, {"OPENROUTER_API_KEY": "k"}, clear=False), \
+             patch.object(llm.requests, "post", side_effect=fake_post):
+            os.environ.pop("GEMINI_API_KEY", None)
+            os.environ.pop("GROQ_API_KEY", None)
+            text, name = llm.generate_text("p", cfg, log=lambda *a: None)
+        self.assertEqual(text, "ok")
+        self.assertEqual(calls, ["model-a:free", "model-a:free"])
+
+    def test_openrouter_fallback_models_free_and_diversified(self):
+        # Verified against live OpenRouter catalogue 2026-12-22: every
+        # slug present with 0 prompt/completion pricing. The 404-ing
+        # nemotron-3-ultra slug must not come back.
+        models = CFG["llm"]["openrouter_models"]
+        self.assertEqual(models, ["z-ai/glm-5.3:free",
+                                  "nvidia/nemotron-3.5-lightning:free",
+                                  "google/gemma-4-26b-a4b-it:free",
+                                  "google/gemma-4-31b-it:free",
+                                  "openrouter/free"])
+        self.assertTrue(all(m.endswith(":free") or m == "openrouter/free"
+                            for m in models))
+        self.assertNotIn("nvidia/nemotron-3-ultra-550b-a55b:free", models)
+        self.assertEqual(CFG["llm"]["openrouter_model"], models[0])
+
     def test_gemini_request_shape_no_temperature(self):
         from unittest.mock import MagicMock, patch
         import os

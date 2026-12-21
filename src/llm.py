@@ -178,8 +178,14 @@ def generate_text(prompt, cfg, log=print, parse=None):
             except Exception as e:  # noqa: BLE001 - fall through to next provider
                 errors.append(f"{name} attempt {attempt+1}: {e}")
                 log(f"[llm] {errors[-1]}")
-                # A 400/401/403 will not heal by retrying the same model.
-                if any(c in str(e) for c in ("HTTP 400", "HTTP 401", "HTTP 403", "HTTP 404")):
+                # 400/401/403/404 will not heal by retrying the same model,
+                # and 429/503 (rate limit / high demand) must fail fast to
+                # the next model instead of burning minutes re-asking a
+                # provider that just said it is overloaded (run 50867947129
+                # spent ~31 min in such retries). Parse/empty-content
+                # failures still retry the same model.
+                if any(c in str(e) for c in ("HTTP 400", "HTTP 401", "HTTP 403",
+                                             "HTTP 404", "HTTP 429", "HTTP 503")):
                     break
     raise RuntimeError("All LLM providers failed: " + " | ".join(errors))
 
