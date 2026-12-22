@@ -1081,3 +1081,55 @@ class TestThumbnailFirst(unittest.TestCase):
         from src import anim2
         self.assertEqual(anim2.format_counter_value(1954), "1954")
         self.assertEqual(anim2.format_counter_value(1200, "BC"), "1200 BC")
+
+class TestViralThumbnail(unittest.TestCase):
+    """Owner 2026-12-23: viral YouTube style, not the old flat card."""
+    def _base(self, td):
+        from PIL import Image
+        base = Path(td) / "base.jpg"
+        img = Image.new("RGB", (1280, 720), (90, 60, 30))
+        for x in range(760, 1280, 40):
+            for y in range(0, 720, 40):
+                if (x // 40 + y // 40) % 2:
+                    img.paste((245, 180, 80), (x, y, x + 40, y + 40))
+        img.save(base)
+        return base
+
+    def test_viral_layout_size_boxes_no_overlap(self):
+        from PIL import Image
+        with tempfile.TemporaryDirectory() as td:
+            dest = Path(td) / "t.jpg"
+            meta = thumbnail.make_thumbnail(
+                self._base(td), "WHO ABANDONED IT?", dest,
+                context="THE DESERT SWALLOWED EVERY HOUSE", era="c. 1900")
+            self.assertEqual(Image.open(dest).size, (1280, 720))
+            boxes = meta["text_boxes"]
+            for b in boxes:  # inside frame, text stays out of face zone
+                self.assertGreaterEqual(b[0], 0); self.assertGreaterEqual(b[1], 0)
+                self.assertLessEqual(b[2], 760); self.assertLessEqual(b[3], 720)
+            for i, a in enumerate(boxes):
+                for b in boxes[i + 1:]:
+                    overlap = a[0] < b[2] and b[0] < a[2] and \
+                        a[1] < b[3] and b[1] < a[3]
+                    self.assertFalse(overlap, (a, b))
+            self.assertTrue(thumbnail.readability_check(dest)["readable"])
+
+    def test_long_fields_do_not_crash_or_overflow(self):
+        with tempfile.TemporaryDirectory() as td:
+            dest = Path(td) / "t.jpg"
+            meta = thumbnail.make_thumbnail(
+                self._base(td), "WHAT DESTROYED THIS EMPIRE?",
+                dest, context="A VERY LONG CONTEXT LINE THAT WILL NOT FIT "
+                              "IN THE TEXT ZONE AT ALL WHATSOEVER",
+                era="c. 1200 BC")
+            self.assertTrue(dest.exists())
+            for b in meta["text_boxes"]:
+                self.assertLessEqual(b[2], 1280)
+                self.assertLessEqual(b[3], 720)
+
+    def test_question_lines_stacked(self):
+        self.assertEqual(thumbnail._question_lines("WHO ABANDONED IT?"),
+                         ["WHO", "ABANDONED", "IT?"])
+        self.assertEqual(
+            thumbnail._question_lines("WHAT DESTROYED THIS EMPIRE?"),
+            ["WHAT DESTROYED", "THIS EMPIRE?"])
