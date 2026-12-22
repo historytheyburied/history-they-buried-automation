@@ -33,6 +33,11 @@ def counter_value_at(start, end, frac):
     """Eased integer between start and end (works counting down for BC)."""
     return int(round(start + (end - start) * _ease(frac)))
 
+def format_counter_value(value, suffix=""):
+    """Counter values are years only (see visuals.counter_for_scene),
+    so never a thousands separator: 1954, not 1,954."""
+    return f"{int(value)} {suffix}".strip()
+
 
 def wipe_x_at(width, frac, lo=0.16, hi=0.84):
     """Split-wipe divider x: sweeps lo->hi, then eases back slightly."""
@@ -158,7 +163,7 @@ def counter_clip(scene, image_paths, dest, duration, log=print):
             value = counter_value_at(start, end, frac)
             pop = 1.0 + (0.06 * math.sin(min(frac, 1.0) * math.pi))
             size = int(168 * pop)
-            d.text((CW // 2, 292), f"{value:,} {suffix}".strip(),
+            d.text((CW // 2, 292), format_counter_value(value, suffix),
                    font=dossier_font("anton", size), anchor="mm",
                    fill=(245, 220, 170, 255), stroke_width=4,
                    stroke_fill=(0, 0, 0, 255))

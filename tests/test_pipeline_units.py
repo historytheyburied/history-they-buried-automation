@@ -1050,3 +1050,34 @@ class TestGateRepair(unittest.TestCase):
         cards = [s for s in pkg["scenes"]
                  if s["visual_type"] in visuals.CARD_TYPES]
         self.assertLessEqual(len(cards), visuals.max_cards(40))
+
+class TestThumbnailFirst(unittest.TestCase):
+    """Run 50881078993: 30 FLUX scenes ate the quota, thumbnail fell
+    back with no shocked face. Thumbnail must reserve quota first."""
+    def test_dedicated_base_failure_returns_none_not_fallback(self):
+        from src import visuals
+        orig = visuals.cloudflare_image
+        visuals.cloudflare_image = lambda *a, **k: False
+        try:
+            with tempfile.TemporaryDirectory() as td:
+                pkg = {"topic": TOPIC, "seo": {}, "scenes": []}
+                dest, source = visuals.try_dedicated_thumbnail_base(
+                    pkg, Path(td), CFG, log=lambda *a: None)
+                self.assertIsNone(dest); self.assertIsNone(source)
+                dest, source = visuals.try_dedicated_thumbnail_base(
+                    pkg, Path(td), CFG, mock=True, log=lambda *a: None)
+                self.assertIsNone(dest); self.assertIsNone(source)
+        finally:
+            visuals.cloudflare_image = orig
+
+    def test_pipeline_reserves_thumbnail_before_scenes(self):
+        src = (Path(__file__).resolve().parent.parent
+               / "src" / "pipeline.py").read_text()
+        self.assertLess(src.index("try_dedicated_thumbnail_base"),
+                        src.index("build_scene_visuals"))
+        self.assertIn("thumbnail gate (early)", src)
+
+    def test_counter_year_has_no_comma(self):
+        from src import anim2
+        self.assertEqual(anim2.format_counter_value(1954), "1954")
+        self.assertEqual(anim2.format_counter_value(1200, "BC"), "1200 BC")

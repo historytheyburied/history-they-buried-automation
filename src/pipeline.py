@@ -68,6 +68,20 @@ def run(mode="test", slot="noon", mock=False, no_upload=False, output_dir=None,
     out.mkdir(parents=True, exist_ok=True)
     (out / "package.json").write_text(json.dumps(pkg, indent=2, ensure_ascii=False))
 
+    # Reserve the dedicated shocked-face thumbnail base FIRST: it is a
+    # hard upload gate, so it gets first claim on the day's FLUX quota
+    # instead of whatever is left after ~30 scene images.
+    thumb_base, thumb_source = visuals.try_dedicated_thumbnail_base(
+        pkg, out / "thumbnails", cfg, mock=mock, log=log)
+    if mode == "daily" and not no_upload and not mock \
+            and thumb_source != "cloudflare-flux":
+        # Upload is already impossible today (thumbnail gate at the
+        # end); fail now instead of burning scene quota + render time.
+        raise RuntimeError(
+            "thumbnail gate (early): dedicated shocked-face FLUX base "
+            "unavailable before scene visuals; refusing to burn image "
+            "quota and render time on a video that cannot upload. "
+            "Cloudflare quota resets 00:00 UTC / 05:30 IST.")
     images, attributions, visual_sources = visuals.build_scene_visuals(
         pkg, out / "scenes", cfg, mock=mock, log=log)
     visuals.assert_visual_quality(visual_sources, mock=mock)
@@ -119,8 +133,12 @@ def run(mode="test", slot="noon", mock=False, no_upload=False, output_dir=None,
     video = render.render_video(images, pkg["scenes"], durations, mixed, ass_path,
                                 out / "video.mp4", out / "clips", log=log,
                                 topic=pkg.get("topic"), word_times=word_times)
-    thumb_base, thumb_source = visuals.build_thumbnail_base(
-        pkg, out / "thumbnails", cfg, images, mock=mock, log=log)
+    if thumb_base is None:
+        # Test/mock preview only (daily upload runs fail fast above):
+        # fall back to the best scene image for the preview thumbnail.
+        thumb_base = visuals.pick_thumbnail_base(images, pkg["scenes"])
+        thumb_source = "scene-fallback"
+        log(f"[thumbnail] fallback base: {thumb_base}")
     thumbs = thumbnail.make_variants(thumb_base, pkg, out / "thumbnails",
                                      count=3 if mode == "test" else 1)
     for th in thumbs:

@@ -911,29 +911,55 @@ def pick_thumbnail_base(images, scenes):
             best, best_score = img, score
     return best
 
+def try_dedicated_thumbnail_base(pkg, out_dir, cfg, mock=False, log=print):
+    """Dedicated FLUX thumbnail base only (no scene fallback).
+
+    Call this BEFORE scene visuals: the approved shocked-face thumbnail
+    is a hard upload gate, so it gets first claim on the day's FLUX
+    quota. Generating it after ~30 scene images (run 50881078993:
+    30 FLUX scenes, then the thumbnail hit the quota and fell back to
+    a scene image with no shocked face) starves exactly the one image
+    the daily gate refuses to upload without.
+    Returns (path, "cloudflare-flux") or (None, None)."""
+    if mock:
+        return None, None
+    out_dir = Path(out_dir); out_dir.mkdir(parents=True, exist_ok=True)
+    dest = out_dir / "thumbnail-base.jpg"
+    topic = pkg.get("topic", {})
+    seo = pkg.get("seo", {})
+    subject = seo.get("thumbnail_context") or topic.get("title_angle") or "ancient empire"
+    # Viral composition (owner direction 2026-12-23): the subject of THIS
+    # story on the left/background, a huge shocked face owning the right
+    # ~40%, darker emptier top-left for enormous title text. No hardcoded
+    # palace/fire -- that was wrong for e.g. Kolmanskop's desert houses.
+    prompt = (f"Viral YouTube documentary thumbnail, 16:9, photorealistic, "
+              f"the main subject and scene of this story on the left and in "
+              f"the background: {subject}, {topic.get('region','')} "
+              f"{topic.get('era','')}. Right 40 percent of the frame: a HUGE "
+              "close-up shocked historical face, head and shoulders filling "
+              "the right side, wide eyes and open mouth in disbelief, "
+              "looking directly at the camera, dramatic warm rim light on "
+              "the face, sharp and saturated. Top-left darker and emptier "
+              "for huge bold title text. High contrast, saturated, "
+              "cinematic, absolutely no text, no letters, no words, "
+              "no watermark")
+    if cloudflare_image(prompt, dest, cfg, log):
+        log("[thumbnail] dedicated FLUX base generated (reserved first)")
+        return dest, "cloudflare-flux"
+    log("[thumbnail] dedicated FLUX base unavailable (quota/rate)")
+    return None, None
+
 def build_thumbnail_base(pkg, out_dir, cfg, images, mock=False, log=print):
     """Dedicated FLUX thumbnail base: dramatic scene + shocked historical
     face on the right third, darker empty left for text, no text in image.
     Falls back to the best scene image. Returns (path, source)."""
-    out_dir = Path(out_dir); out_dir.mkdir(parents=True, exist_ok=True)
-    dest = out_dir / "thumbnail-base.jpg"
+    dest, source = try_dedicated_thumbnail_base(pkg, out_dir, cfg,
+                                                mock=mock, log=log)
+    if dest is not None:
+        return dest, source
     if not mock:
-        topic = pkg.get("topic", {})
-        seo = pkg.get("seo", {})
-        subject = seo.get("thumbnail_context") or topic.get("title_angle") or "ancient empire"
-        prompt = (f"Dramatic YouTube documentary thumbnail scene about {subject}, "
-                  f"{topic.get('region','')} {topic.get('era','')}, burning ancient palace "
-                  "and ruins with huge flames and smoke, a shocked ancient king or warrior "
-                  "face in the right third of the frame, wide eyes and open mouth in shock, "
-                  "looking directly at the viewer, fire light on his face, the left side "
-                  "darker and emptier for title text, ultra dramatic, high contrast, "
-                  "absolutely no text, no letters, no words, no watermark")
-        if cloudflare_image(prompt, dest, cfg, log):
-            log("[thumbnail] dedicated FLUX base generated")
-            return dest, "cloudflare-flux"
-        log("[thumbnail] FLUX base failed (quota/rate); falling back to "
-            "best scene image — approved question/context/era-badge "
-            "formula still applied on top")
+        log("[thumbnail] falling back to best scene image — approved "
+            "question/context/era-badge formula still applied on top")
     base = pick_thumbnail_base(images, pkg["scenes"])
     log(f"[thumbnail] fallback base: {base}")
     return base, "scene-fallback"
