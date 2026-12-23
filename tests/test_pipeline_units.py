@@ -1133,3 +1133,100 @@ class TestViralThumbnail(unittest.TestCase):
         self.assertEqual(
             thumbnail._question_lines("WHAT DESTROYED THIS EMPIRE?"),
             ["WHAT DESTROYED", "THIS EMPIRE?"])
+
+
+class TestSeoKeyword(unittest.TestCase):
+    """2026-12-24 channel check: Kolmanskop missing from title and
+    description opening, hashtags all generic. Deterministic SEO
+    layer must enforce primary keyword everywhere."""
+
+    def _kolmanskop_pkg(self):
+        return {
+            "topic": {"id": "topic-002",
+                      "title_angle": "The City the Desert Swallowed Whole",
+                      "category": "Abandoned & Buried Cities",
+                      "era": "Ancient", "region": "Namibia",
+                      "hook": "A diamond town was abandoned to the sand, "
+                              "and the desert moved into every house."},
+            "seo": {"title": "How a Diamond Town Was Swallowed by the "
+                             "Namib Desert",
+                    "primary_keyword": "Kolmanskop",
+                    "hook_summary": "In 1908 diamonds were discovered in "
+                                    "Namibia, leading to a ghost town.",
+                    "tags": ["history documentary", "ghost town"]},
+            "sources": ["Kolmanskop Ghost Town Preservation Society",
+                        "Smithsonian Institution"],
+            "scenes": [{"narration": "Kolmanskop rose on diamond wealth. "
+                                     "Then Kolmanskop emptied as richer "
+                                     "fields opened far to the south."}],
+        }
+
+    def test_primary_keyword_from_llm_validated_in_script(self):
+        self.assertEqual(seo.primary_keyword(self._kolmanskop_pkg()),
+                         "Kolmanskop")
+
+    def test_invented_llm_keyword_rejected(self):
+        pkg = self._kolmanskop_pkg()
+        pkg["seo"]["primary_keyword"] = "Atlantis"
+        self.assertNotEqual(seo.primary_keyword(pkg), "Atlantis")
+
+    def test_title_keyword_inserted_within_limit(self):
+        pkg = self._kolmanskop_pkg()
+        title = seo.ensure_title_keyword(pkg["seo"]["title"],
+                                         seo.primary_keyword(pkg))
+        self.assertIn("Kolmanskop", title)
+        self.assertLessEqual(len(title), 95)
+        long_title = "How a Diamond Town Was Swallowed Whole by the " \
+                     "Relentless Namib Desert Sands Forever"
+        fixed = seo.ensure_title_keyword(long_title, "Kolmanskop")
+        self.assertIn("Kolmanskop", fixed)
+        self.assertLessEqual(len(fixed), 95)
+
+    def test_description_opening_and_topic_hashtags(self):
+        pkg = self._kolmanskop_pkg()
+        desc = seo.build_description(pkg, CFG, [(0, "Intro")])
+        opening = "\n".join(desc.splitlines()[:3])
+        self.assertIn("Kolmanskop", opening)
+        self.assertIn("Namibia", opening)
+        for tag in ("#Kolmanskop", "#Namibia", "#GhostTown",
+                    "#HistoryDocumentary"):
+            self.assertIn(tag, desc)
+        self.assertLessEqual(len(seo.build_hashtags(pkg, CFG)), 8)
+
+    def test_tags_lead_with_keyword_region_category(self):
+        tags = seo.build_tags(self._kolmanskop_pkg(), CFG)
+        self.assertEqual(tags[0], "Kolmanskop")
+        self.assertIn("Namibia", tags[:5])
+        self.assertEqual(len(tags), len({t.lower() for t in tags}))
+
+    def test_repair_enforces_seo_keyword_layer(self):
+        from src import repair
+        pkg = self._kolmanskop_pkg()
+        pkg["scenes"] = pkg["scenes"] * 1
+        repair.repair_package(pkg, CFG, log=lambda *a: None, mock=True)
+        self.assertEqual(pkg["seo"]["primary_keyword"], "Kolmanskop")
+        self.assertIn("Kolmanskop", pkg["seo"]["title"])
+        self.assertIn("Kolmanskop", pkg["seo"]["hook_summary"])
+        self.assertEqual(pkg["seo"]["tags"][0], "Kolmanskop")
+        before = (pkg["seo"]["title"], pkg["seo"]["hook_summary"],
+                  list(pkg["seo"]["tags"]))
+        repair.repair_package(pkg, CFG, log=lambda *a: None, mock=True)
+        after = (pkg["seo"]["title"], pkg["seo"]["hook_summary"],
+                 list(pkg["seo"]["tags"]))
+        self.assertEqual(before, after)  # idempotent
+
+    def test_extraction_from_hook_by_narration_frequency(self):
+        pkg = self._kolmanskop_pkg()
+        pkg["topic"] = dict(pkg["topic"], region="Peru",
+                            category="Abandoned & Buried Cities",
+                            hook="Machu Picchu was never found by the "
+                                 "conquistadors, larger than London.")
+        pkg["seo"] = {"title": "The Monastery City in the Clouds",
+                      "hook_summary": "A city in the clouds.",
+                      "tags": []}
+        pkg["scenes"] = [{"narration": "Machu Picchu stood above the "
+                                       "clouds. Machu Picchu was "
+                                       "forgotten for centuries, unlike "
+                                       "London."}]
+        pkg["sources"] = ["A", "B"]
+        self.assertEqual(seo.primary_keyword(pkg), "Machu Picchu")

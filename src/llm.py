@@ -56,11 +56,17 @@ Rules:
   transition (crossfade or dip), sfx (wind, sea, crowd, drums, bells, paper, footsteps, none).
 - chapters: 5-7 chapter titles in order.
 - sources: 3-6 real, named sources (books, museums, universities, encyclopedias).
-- seo: title (natural curiosity hook a human would click, e.g. "Who Burned the
-  Palaces? The Bronze Age Collapse, c. 1200 BC"; mystery framing is welcome,
-  but do not state as fact anything the narration calls unknown; NOT a
-  keyword-stuffed list; <=90 chars), hook_summary (2 sentences, accurate, no
-  false certainty), tags (12-15, keywords live here and in the description),
+- seo: primary_keyword (the exact subject name people search for, e.g.
+  "Kolmanskop" or "Machu Picchu" - the real place/person/event name from
+  your narration, never a generic phrase), title (natural curiosity hook
+  a human would click and MUST contain primary_keyword exactly, e.g.
+  "Who Burned the Palaces? The Bronze Age Collapse, c. 1200 BC"; mystery
+  framing is welcome, but do not state as fact anything the narration
+  calls unknown; NOT a keyword-stuffed list; <=90 chars), hook_summary
+  (2 sentences, accurate, no false certainty; FIRST sentence must name
+  primary_keyword and the region), tags (12-15; FIRST tag is
+  primary_keyword, then topic-specific terms like the region and
+  "ghost town", channel-generic terms last),
   thumbnail_question (2-4 shocking words, usually a question, e.g.
   "WHO BURNED THEM?"), thumbnail_context (one short shocking context line,
   e.g. "THE EMPIRE THAT VANISHED IN ONE NIGHT"), thumbnail_era (short era
@@ -69,7 +75,7 @@ Rules:
   thumbnail_question, legacy field).
 
 JSON shape:
-{{"chapters":["..."],"sources":["..."],"seo":{{"title":"...","hook_summary":"...",
+{{"chapters":["..."],"sources":["..."],"seo":{{"primary_keyword":"...","title":"...","hook_summary":"...",
 "tags":["..."],"thumbnail_question":"...","thumbnail_context":"...",
 "thumbnail_era":"...","thumbnail_variants":[{{"question":"...","context":"...","era":"..."}}],
 "thumbnail_text":"..."}},

@@ -61,9 +61,15 @@ def upload_scheduled(video_path, title, description, tags, publish_at_iso, cfg,
             if r.ok:
                 log("[youtube] thumbnail set")
             else:
+                hint = ("custom thumbnails need a phone-verified channel: "
+                        "owner must verify at youtube.com/verify, then set "
+                        "this thumbnail manually in YouTube Studio; code "
+                        "cannot fix account verification"
+                        if r.status_code == 403 else
+                        "set the thumbnail manually in YouTube Studio")
                 log(f"[youtube] WARNING thumbnail set failed HTTP {r.status_code}: "
                     f"{r.text[:300]} (video {video_id} stays scheduled; "
-                    "set the thumbnail manually in YouTube Studio)")
+                    f"{hint})")
         except Exception as e:  # noqa: BLE001
             log(f"[youtube] WARNING thumbnail set error: {e} "
                 f"(video {video_id} stays scheduled)")

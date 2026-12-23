@@ -331,12 +331,45 @@ def repair_package(pkg, cfg=None, log=print, mock=False):
         title = cut.strip(" :-—")
         changes += 1
         log("[repair] SEO title trimmed to <=95 chars")
+    # SEO keyword layer (2026-12-24 channel check: "Kolmanskop" was
+    # missing from title/description opening, hashtags all generic).
+    from .seo import ensure_title_keyword, primary_keyword
+    keyword = primary_keyword(pkg)
+    if seo.get("primary_keyword") != keyword:
+        seo["primary_keyword"] = keyword
+        changes += 1
+        log(f"[repair] SEO primary_keyword -> {keyword!r}")
+    titled = ensure_title_keyword(title, keyword, limit=95)
+    if titled != title:
+        title = titled
+        changes += 1
+        log(f"[repair] SEO title keyword ensured -> {title!r}")
     if seo.get("title") != title:
         seo["title"] = title
-    if not str(seo.get("hook_summary") or "").strip():
-        seo["hook_summary"] = str(topic.get("hook") or title)
+    hook_summary = str(seo.get("hook_summary") or "").strip()
+    if not hook_summary:
+        hook_summary = str(topic.get("hook") or title)
         changes += 1
+    if keyword.lower() not in hook_summary.lower():
+        region = str(topic.get("region") or "").strip()
+        where = f" in {region}" if region and \
+            region.lower() not in hook_summary.lower() else ""
+        hook_summary = (f"This is the story of {keyword}{where}. "
+                        + hook_summary).strip()
+        changes += 1
+        log("[repair] SEO hook_summary keyword ensured")
+    seo["hook_summary"] = hook_summary
     tags = _clean_list(seo.get("tags"))[:15]
+    lead = [keyword, f"{keyword} history"]
+    region = str(topic.get("region") or "").split(",")[0].strip()
+    if region:
+        lead.append(region)
+    merged, seen_tags = [], set()
+    for t in lead + tags:
+        if t.lower() not in seen_tags:
+            merged.append(t)
+            seen_tags.add(t.lower())
+    tags = merged[:15]
     if tags != (seo.get("tags") or []):
         seo["tags"] = tags
         changes += 1
