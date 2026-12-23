@@ -7,6 +7,14 @@
       "mode": "test",
       "video_id": null,
       "publish_at": null
+    },
+    {
+      "topic_id": "topic-002",
+      "title_angle": "The City the Desert Swallowed Whole",
+      "used_at": "2026-12-23T12:22:13+00:00",
+      "mode": "daily",
+      "video_id": "aRnsScfn3Xg",
+      "publish_at": "2026-12-23T17:00:00+00:00"
     }
   ],
   "runs": []

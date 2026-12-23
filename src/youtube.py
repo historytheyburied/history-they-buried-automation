@@ -49,27 +49,49 @@ def upload_scheduled(video_path, title, description, tags, publish_at_iso, cfg,
     video_id = up.json()["id"]
     log(f"[youtube] uploaded scheduled video {video_id} publishAt={publish_at_iso}")
     if thumbnail_path:
-        with open(thumbnail_path, "rb") as f:
-            requests.post(f"{UPLOAD}/thumbnails/set?videoId={video_id}",
-                          headers={**_auth(token), "Content-Type": "image/jpeg"},
-                          data=f, timeout=120).raise_for_status()
-        log("[youtube] thumbnail set")
+        # Non-fatal: the video is already uploaded+scheduled. A thumbnail
+        # rejection (e.g. 403, channel not eligible for custom thumbnails)
+        # must never fail the pipeline or block the ledger update, or the
+        # next run re-picks the same topic and uploads a duplicate.
+        try:
+            with open(thumbnail_path, "rb") as f:
+                r = requests.post(f"{UPLOAD}/thumbnails/set?videoId={video_id}",
+                                  headers={**_auth(token), "Content-Type": "image/jpeg"},
+                                  data=f, timeout=120)
+            if r.ok:
+                log("[youtube] thumbnail set")
+            else:
+                log(f"[youtube] WARNING thumbnail set failed HTTP {r.status_code}: "
+                    f"{r.text[:300]} (video {video_id} stays scheduled; "
+                    "set the thumbnail manually in YouTube Studio)")
+        except Exception as e:  # noqa: BLE001
+            log(f"[youtube] WARNING thumbnail set error: {e} "
+                f"(video {video_id} stays scheduled)")
     if srt_path:
         meta = {"snippet": {"videoId": video_id, "language": "en",
                             "name": "English", "isDraft": False}}
         with open(srt_path, "rb") as f:
             files = {"file": ("captions.srt", f, "application/octet-stream")}
-            requests.post(f"{UPLOAD}/captions?part=snippet", headers=_auth(token),
-                          data={"resource": __import__("json").dumps(meta)},
-                          files=files, timeout=120).raise_for_status()
-        log("[youtube] captions uploaded")
+            r = requests.post(f"{UPLOAD}/captions?part=snippet", headers=_auth(token),
+                              data={"resource": __import__("json").dumps(meta)},
+                              files=files, timeout=120)
+        if r.ok:
+            log("[youtube] captions uploaded")
+        else:
+            log(f"[youtube] WARNING captions failed HTTP {r.status_code}: {r.text[:200]}")
     if playlist_name:
-        pid = find_or_create_playlist(token, playlist_name, log)
-        requests.post(f"{API}/playlistItems?part=snippet", headers=_auth(token), timeout=60,
-                      json={"snippet": {"playlistId": pid,
-                                        "resourceId": {"kind": "youtube#video",
-                                                       "videoId": video_id}}}).raise_for_status()
-        log(f"[youtube] added to playlist {playlist_name}")
+        try:
+            pid = find_or_create_playlist(token, playlist_name, log)
+            r = requests.post(f"{API}/playlistItems?part=snippet", headers=_auth(token), timeout=60,
+                              json={"snippet": {"playlistId": pid,
+                                                "resourceId": {"kind": "youtube#video",
+                                                               "videoId": video_id}}})
+            if r.ok:
+                log(f"[youtube] added to playlist {playlist_name}")
+            else:
+                log(f"[youtube] WARNING playlist add failed HTTP {r.status_code}: {r.text[:200]}")
+        except Exception as e:  # noqa: BLE001
+            log(f"[youtube] WARNING playlist error: {e}")
     return video_id
 
 def find_or_create_playlist(token, name, log=print):
