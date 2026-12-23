@@ -9,7 +9,7 @@ Examples:
 import argparse, json, sys
 from pathlib import Path
 
-from . import align, audio, captions, llm, mockdata, motion, qc, render, repair, seo, thumbnail, visuals, voice
+from . import align, audio, captions, llm, mockdata, motion, qc, render, repair, seo, seo_audit, shorts, thumbnail, visuals, voice
 from .config import ROOT, load_config
 from .quality import script_gates
 from .scheduling import publish_at_iso
@@ -169,7 +169,15 @@ def run(mode="test", slot="noon", mock=False, no_upload=False, output_dir=None,
     chapters = chapter_timestamps(pkg, durations)
     description = seo.build_description(pkg, cfg, chapters, attributions)
     tags = seo.build_tags(pkg, cfg)
-    title = seo.clean_title(pkg["seo"]["title"])
+    title = seo_audit.repair_title_case(
+        seo.clean_title(pkg["seo"]["title"]), seo.primary_keyword(pkg))
+    audit = seo_audit.audit_seo(title, description, tags, pkg,
+                                thumbnail_present=bool(thumbs))
+    log(f"[seo-audit] score {audit['score']}/100 grade {audit['grade']} "
+        f"keyword={audit['keyword']!r}")
+    for w in audit["warnings"]:
+        log(f"[seo-audit] warning: {w}")
+    (out / "seo-audit.json").write_text(json.dumps(audit, indent=2))
     (out / "seo.json").write_text(json.dumps(
         {"title": title, "description": description, "tags": tags}, indent=2, ensure_ascii=False))
 
@@ -185,10 +193,13 @@ def run(mode="test", slot="noon", mock=False, no_upload=False, output_dir=None,
     if mode == "daily" and not no_upload:
         from . import youtube
         publish_at = publish_at_iso(slot, min_lead_minutes=cfg["publish"]["min_lead_minutes"], offset_days=publish_offset_days)
+        playlist_title, playlist_desc = seo.playlist_for(topic)
         video_id = youtube.upload_scheduled(
             video, title, description, tags, publish_at, cfg,
             thumbnail_path=thumbs[0]["path"], srt_path=str(srt_path),
-            playlist_name=topic["category"], log=log)
+            playlist_name=playlist_title,
+            playlist_description=playlist_desc,
+            comment_text=seo.build_pinned_comment(pkg), log=log)
         result.update(uploaded=True, video_id=video_id, publish_at=publish_at)
         # Ledger semantics: mark used ONLY after successful scheduled upload (daily)
         mark_used(ledger, topic, video_id=video_id, publish_at=publish_at, mode="daily")
@@ -199,6 +210,31 @@ def run(mode="test", slot="noon", mock=False, no_upload=False, output_dir=None,
         save_ledger(ledger)
     else:
         log("[pipeline] ledger NOT updated (mock or no-upload daily dry run)")
+
+    # Shorts funnel: always generate 2 vertical Shorts + SEO metadata
+    # (non-fatal). Auto-upload is config-gated off by default: 2 long
+    # + 4 Shorts/day would approach the 10,000-unit API quota.
+    try:
+        long_url = (f"https://www.youtube.com/watch?v={result['video_id']}"
+                    if result.get("video_id") else "")
+        made = shorts.generate_shorts(video, pkg, durations, cfg,
+                                      out / "shorts", long_url, log=log)
+        result["shorts"] = made
+        if (cfg.get("shorts") or {}).get("auto_upload") and result.get("uploaded"):
+            from datetime import datetime, timedelta, timezone
+            from . import youtube as _yt
+            base = datetime.fromisoformat(
+                result["publish_at"].replace("Z", "+00:00"))
+            for i, sh in enumerate(made):
+                at = base + timedelta(hours=6 if i == 0 else 24)
+                sid = _yt.upload_scheduled(
+                    sh["path"], sh["title"], sh["description"], sh["tags"],
+                    at.astimezone(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
+                    cfg, log=log)
+                sh["video_id"] = sid
+                log(f"[shorts] uploaded scheduled {sid} at {at}")
+    except Exception as e:  # noqa: BLE001 - funnel must never fail the long video
+        log(f"[shorts] WARNING generation/upload failed (non-fatal): {e}")
 
     (out / "result.json").write_text(json.dumps(result, indent=2))
     log(f"[pipeline] done: {json.dumps(result)}")

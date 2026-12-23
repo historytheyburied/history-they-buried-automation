@@ -1230,3 +1230,78 @@ class TestSeoKeyword(unittest.TestCase):
                                        "London."}]
         pkg["sources"] = ["A", "B"]
         self.assertEqual(seo.primary_keyword(pkg), "Machu Picchu")
+
+
+class TestAdvanceSeo(unittest.TestCase):
+    def _pkg(self):
+        return TestSeoKeyword()._kolmanskop_pkg()
+
+    def test_audit_scores_good_metadata_high(self):
+        from src import seo_audit
+        pkg = self._pkg()
+        title = "The City the Desert Swallowed Whole: Kolmanskop"
+        desc = seo.build_description(pkg, CFG, [(0, "Intro"),
+                                                (60, "Boom"), (120, "Fall")])
+        audit = seo_audit.audit_seo(title, desc, seo.build_tags(pkg, CFG),
+                                    pkg, thumbnail_present=True)
+        self.assertGreaterEqual(audit["score"], 85)
+        self.assertEqual(audit["keyword"], "Kolmanskop")
+
+    def test_audit_flags_missing_keyword_and_caps(self):
+        from src import seo_audit
+        pkg = self._pkg()
+        audit = seo_audit.audit_seo("SHOCKING SECRET TOWN EXPOSED!!!",
+                                    "watch now", [], pkg,
+                                    thumbnail_present=False)
+        self.assertLess(audit["score"], 50)
+        self.assertTrue(any("title_keyword" in w
+                            for w in audit["warnings"]))
+
+    def test_repair_title_case_keeps_keyword(self):
+        from src import seo_audit
+        fixed = seo_audit.repair_title_case(
+            "THE CITY THAT VANISHED: KOLMANSKOP", "Kolmanskop")
+        self.assertIn("Kolmanskop", fixed)
+        self.assertNotIn("VANISHED", fixed)
+        normal = "The City the Desert Swallowed Whole: Kolmanskop"
+        self.assertEqual(seo_audit.repair_title_case(normal, "Kolmanskop"),
+                         normal)
+
+    def test_playlist_and_pinned_comment(self):
+        title, desc = seo.playlist_for(
+            {"category": "Abandoned & Buried Cities"})
+        self.assertEqual(title, "Abandoned Cities & Ghost Towns")
+        self.assertIn("ghost towns", desc.lower())
+        comment = seo.build_pinned_comment(self._pkg())
+        self.assertIn("Kolmanskop", comment)
+        self.assertIn("12 PM", comment)
+
+    def test_channel_seo_constants(self):
+        from src import channel_seo
+        for kw in ("forgotten empires", "lost civilizations",
+                   "abandoned cities", "ghost towns"):
+            self.assertIn(kw, channel_seo.CHANNEL_KEYWORDS)
+            self.assertIn(kw, channel_seo.CHANNEL_DESCRIPTION.lower())
+
+    def test_shorts_plan_and_metadata(self):
+        from src import shorts
+        pkg = self._pkg()
+        pkg["scenes"] = [
+            {"narration": "Diamonds lay on the ground at Kolmanskop.",
+             "on_screen_text": "DIAMONDS ON THE GROUND"},
+            {"narration": "A quiet decade passed."},
+            {"narration": "Sand swallowed every house, a ghost town "
+                          "of a million carats."}]
+        plan = shorts.plan_shorts(pkg, [40.0, 40.0, 40.0])
+        self.assertEqual(len(plan), 2)
+        self.assertEqual(plan[0]["start"], 0.0)
+        for p in plan:
+            self.assertGreaterEqual(p["end"] - p["start"], 25)
+            self.assertLessEqual(p["end"] - p["start"], 50)
+        meta = shorts.shorts_metadata(
+            pkg, CFG, "https://www.youtube.com/watch?v=1v27dS-LcG8", 0)
+        self.assertLessEqual(len(meta["title"]), 60)
+        self.assertIn("Kolmanskop", meta["title"])
+        self.assertIn("#Shorts", meta["title"])
+        self.assertIn("watch?v=1v27dS-LcG8", meta["description"])
+        self.assertIn("#Kolmanskop", meta["description"])

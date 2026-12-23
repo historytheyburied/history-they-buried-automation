@@ -94,5 +94,14 @@
   "edge_voice": "en-US-ChristopherNeural",
   "kokoro_voice": "am_adam",
   "primary": "kokoro"
+ },
+ "shorts": {
+  "auto_upload": false,
+  "count": 2,
+  "spacing_hours": [
+   6,
+   24
+  ],
+  "note": "auto_upload off: 2 long + 4 shorts/day nears 10000-unit API quota; enable after quota check"
  }
 }

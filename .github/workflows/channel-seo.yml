@@ -1,0 +1,25 @@
+name: Channel SEO maintenance (metadata only)
+# Idempotent: channel keywords/description + category playlists.
+# Touches no videos. Manual dispatch only.
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  channel-seo:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+      - name: Install dependencies
+        run: pip install -r requirements.txt
+      - name: Apply channel SEO
+        env:
+          YOUTUBE_CLIENT_ID: ${{ secrets.YOUTUBE_CLIENT_ID }}
+          YOUTUBE_CLIENT_SECRET: ${{ secrets.YOUTUBE_CLIENT_SECRET }}
+          YOUTUBE_REFRESH_TOKEN: ${{ secrets.YOUTUBE_REFRESH_TOKEN }}
+        run: python -m src.channel_seo

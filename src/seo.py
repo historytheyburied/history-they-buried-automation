@@ -204,3 +204,60 @@ def build_tags(pkg, config):
 def clean_title(title, limit=100):
     t = " ".join(str(title).split())
     return t if len(t) <= limit else t[:limit-1].rsplit(" ", 1)[0] + "…"
+
+# Category -> (playlist title, playlist description). Playlist titles
+# carry search terms viewers actually type; descriptions are keyword
+# rich and factual about the series, never about a single video.
+PLAYLISTS = {
+    "Abandoned & Buried Cities": (
+        "Abandoned Cities & Ghost Towns",
+        "Ghost towns and abandoned cities swallowed by desert, jungle "
+        "and time — history documentaries from History They Buried. "
+        "Forgotten places, buried ruins and the evidence behind why "
+        "everyone left."),
+    "Lost Civilizations": (
+        "Lost Civilizations & Ancient Ruins",
+        "Lost civilizations and ancient ruins that vanished from the "
+        "map — history documentaries separating evidence from legend, "
+        "from History They Buried."),
+    "Forgotten Empires": (
+        "Forgotten Empires That Vanished",
+        "Forgotten empires and vanished kingdoms — how they rose, "
+        "how they fell, and what they left behind. History "
+        "documentaries from History They Buried."),
+    "Unsolved Historical Mysteries": (
+        "Unsolved Historical Mysteries",
+        "Unsolved historical mysteries and ancient secrets — what "
+        "the evidence shows, what historians believe, and what "
+        "remains legend. History They Buried documentaries."),
+    "Rise and Fall of Empires": (
+        "Rise and Fall of Empires",
+        "The rise and fall of great empires — empire collapse, "
+        "vanished kingdoms and buried capitals, in History They "
+        "Buried documentaries."),
+}
+
+
+def playlist_for(topic):
+    """(title, description) for the topic's category playlist."""
+    category = str((topic or {}).get("category") or "")
+    if category in PLAYLISTS:
+        return PLAYLISTS[category]
+    title = category or "History Documentaries"
+    return title, (f"{title} — history documentaries from History "
+                   "They Buried: forgotten empires, lost civilizations, "
+                   "abandoned cities and unsolved historical mysteries.")
+
+
+def build_pinned_comment(pkg):
+    """Engagement question for the pinned comment. Uses only the
+    keyword/region already in the package; pinning itself is not in
+    the YouTube API, so the owner pins it in Studio (logged)."""
+    topic = pkg.get("topic") or {}
+    keyword = primary_keyword(pkg)
+    region = str(topic.get("region") or "").split(",")[0].strip()
+    where = f" in {region}" if region else ""
+    return (f"What do YOU think really happened to {keyword}{where} — "
+            "the evidence, or the legend? Tell us below. "
+            "New History They Buried documentaries every day at "
+            "12 PM and 7 PM Eastern.")

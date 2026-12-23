@@ -25,7 +25,8 @@ def _auth(token):
     return {"Authorization": f"Bearer {token}"}
 
 def upload_scheduled(video_path, title, description, tags, publish_at_iso, cfg,
-                     thumbnail_path=None, srt_path=None, playlist_name=None, log=print):
+                     thumbnail_path=None, srt_path=None, playlist_name=None,
+                     playlist_description=None, comment_text=None, log=print):
     """Resumable upload as private + publishAt (scheduled). Returns video id.
     Each upload costs ~1600 quota units; default quota 10,000/day allows 2/day."""
     token = access_token()
@@ -87,7 +88,7 @@ def upload_scheduled(video_path, title, description, tags, publish_at_iso, cfg,
             log(f"[youtube] WARNING captions failed HTTP {r.status_code}: {r.text[:200]}")
     if playlist_name:
         try:
-            pid = find_or_create_playlist(token, playlist_name, log)
+            pid = find_or_create_playlist(token, playlist_name, log, playlist_description)
             r = requests.post(f"{API}/playlistItems?part=snippet", headers=_auth(token), timeout=60,
                               json={"snippet": {"playlistId": pid,
                                                 "resourceId": {"kind": "youtube#video",
@@ -98,17 +99,44 @@ def upload_scheduled(video_path, title, description, tags, publish_at_iso, cfg,
                 log(f"[youtube] WARNING playlist add failed HTTP {r.status_code}: {r.text[:200]}")
         except Exception as e:  # noqa: BLE001
             log(f"[youtube] WARNING playlist error: {e}")
+    if comment_text:
+        post_comment(token, video_id, comment_text, log)
     return video_id
 
-def find_or_create_playlist(token, name, log=print):
+def post_comment(token, video_id, text, log=print):
+    """Insert the engagement comment (non-fatal). Pinning is not in
+    the YouTube API: owner pins it in Studio after publish."""
+    try:
+        r = requests.post(f"{API}/commentThreads?part=snippet",
+                          headers=_auth(token), timeout=60, json={
+                              "snippet": {"videoId": video_id,
+                                          "topLevelComment": {"snippet": {
+                                              "textOriginal": text}}}})
+        if r.ok:
+            log("[youtube] engagement comment posted "
+                "(pin it in Studio - pinning is not in the API)")
+        else:
+            log(f"[youtube] WARNING comment failed HTTP {r.status_code}: "
+                f"{r.text[:200]} (non-fatal; post manually after publish)")
+    except Exception as e:  # noqa: BLE001
+        log(f"[youtube] WARNING comment error: {e} (non-fatal)")
+
+def find_or_create_playlist(token, name, log=print, description=None):
     r = requests.get(f"{API}/playlists?part=snippet&mine=true&maxResults=50",
                      headers=_auth(token), timeout=60)
     r.raise_for_status()
     for item in r.json().get("items", []):
         if item["snippet"]["title"] == name:
+            if description and not item["snippet"].get("description"):
+                requests.put(f"{API}/playlists?part=snippet",
+                             headers=_auth(token), timeout=60, json={
+                                 "id": item["id"],
+                                 "snippet": {"title": name,
+                                             "description": description}})
+                log(f"[youtube] playlist description set: {name}")
             return item["id"]
     r = requests.post(f"{API}/playlists?part=snippet,status", headers=_auth(token), timeout=60,
-                      json={"snippet": {"title": name},
+                      json={"snippet": {"title": name, "description": description or ""},
                             "status": {"privacyStatus": "public"}})
     r.raise_for_status()
     log(f"[youtube] created playlist {name}")
