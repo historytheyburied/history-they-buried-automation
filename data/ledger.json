@@ -15,6 +15,14 @@
       "mode": "daily",
       "video_id": "aRnsScfn3Xg",
       "publish_at": "2026-12-23T17:00:00+00:00"
+    },
+    {
+      "topic_id": "topic-003",
+      "title_angle": "The King Erased From Every Stone",
+      "used_at": "2026-12-25T12:02:31.390611+00:00",
+      "mode": "daily",
+      "video_id": "Zjl9xmiYocw",
+      "publish_at": "2026-12-25T17:00:00Z"
     }
   ],
   "runs": []
